@@ -61,8 +61,8 @@ __all__ = [
     "load_offsets",
     "program_family",
     "program_range",
-    "rewrite_params_text",
     "range_notes",
+    "rewrite_params_text",
 ]
 
 logger = logging.getLogger(__name__)
