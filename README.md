@@ -243,8 +243,10 @@ uv run midi2mkcd params check -p "my_params.yaml"
 ### Balancing instrument loudness
 
 Instruments tuned one at a time can each sound fine alone but be unbalanced in a
-song: sine instruments drown out square and sawtooth ones, for example.
-`params balance` renders every instrument at a few notes across its General MIDI
+song. In the bundled file before balancing, for example, sine instruments
+measured about 10 dB louder than square and sawtooth ones playing the same note,
+though bright waves like square and sawtooth can sound louder than they
+measure, so trust your ears over the numbers. `params balance` renders every instrument at a few notes across its General MIDI
 program's usual range (and every drum once), measures how loud each sounds
 (peak 100 ms ITU-R BS.1770 K-weighted power, as on a flat speaker) and scales
 amplitudes so each one reaches a common reference level plus an offset for its
