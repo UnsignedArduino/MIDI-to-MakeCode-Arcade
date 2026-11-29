@@ -13,6 +13,7 @@ from midi2mkcd.utils.gm_names import drum_note_name, melodic_instrument_name
 
 if TYPE_CHECKING:
     from midi2mkcd.api import ConversionResult, OutputFormat
+    from midi2mkcd.balance import BalanceResult
     from midi2mkcd.tuning import InstrumentUsage
 
 GENERATED_BY = (
@@ -96,6 +97,16 @@ def sampler(
     return out
 
 
+def _table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    widths = [max(len(row[i]) for row in (headers, *rows)) for i in range(len(headers))]
+    return "\n".join(
+        "  ".join(
+            cell.ljust(width) for cell, width in zip(row, widths, strict=True)
+        ).rstrip()
+        for row in (headers, *rows)
+    )
+
+
 def usage_report(usages: Sequence[InstrumentUsage]) -> str:
     """
     Render `tuning.report` output as a plain-text table.
@@ -119,10 +130,60 @@ def usage_report(usages: Sequence[InstrumentUsage]) -> str:
         )
         for u in usages
     ]
-    widths = [max(len(row[i]) for row in (headers, *rows)) for i in range(len(headers))]
-    return "\n".join(
-        "  ".join(
-            cell.ljust(width) for cell, width in zip(row, widths, strict=True)
-        ).rstrip()
-        for row in (headers, *rows)
+    return _table(headers, rows)
+
+
+def balance_report(result: BalanceResult) -> str:
+    """
+    Render `balance.balance_params` output: a summary, then one line per
+    instrument with its loudness before, target, gain and amplitude change.
+
+    :param result: The balance result.
+    :return: The report, with no trailing newline.
+    """
+    lines = []
+    if result.original_k:
+        lines.append(
+            f"melodic_pitch_comp_k was {result.original_k}; set to 0 (balancing "
+            "over each instrument's range replaces it)"
+        )
+    if result.mode == "range":
+        lines.append("Mode: range (current balance at MIDI 60 kept)")
+    reference = "given" if result.reference_given else "highest that fits in 1024"
+    what = "Global shift" if result.mode == "range" else "Reference level"
+    lines.append(f"{what}: {result.reference_db:+.1f} dB ({reference})")
+    lines.append(
+        f"Median gain: {result.median_gain_db:+.1f} dB; make up for it in the game "
+        "with music.setVolume() (default 128 of 255)"
     )
+    short = [e for e in result.entries if e.shortfall_db > 0.05]
+    if short:
+        lines.append(f"{len(short)} instruments fall short of their target at 1024")
+    errors = [abs(e.error_db) for e in result.entries if e.error_db is not None]
+    if errors:
+        lines.append(f"Largest error after rounding: {max(errors):.2f} dB")
+    lines.extend(result.skipped)
+    lines.append("")
+
+    headers = (
+        "kind", "number", "name", "wave", "notes", "before", "offset", "target",
+        "gain", "amplitude", "after", "short",
+    )  # fmt: skip
+    rows = [
+        (
+            e.kind,
+            str(e.number),
+            e.name,
+            e.waveform or "",
+            f"{e.notes[0]}-{e.notes[-1]}" if e.notes else "",
+            f"{e.measured_db:.1f}",
+            f"{e.offset_db:+.1f}",
+            f"{e.target_db:.1f}",
+            f"{e.applied_db:+.1f}",
+            f"{e.old_peak}->{e.new_peak}",
+            "" if e.verified_db is None else f"{e.verified_db:.1f}",
+            f"{e.shortfall_db:.1f}" if e.shortfall_db > 0.05 else "",
+        )
+        for e in result.entries
+    ]
+    return "\n".join(lines) + "\n" + _table(headers, rows)

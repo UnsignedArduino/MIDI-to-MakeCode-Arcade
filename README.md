@@ -12,8 +12,8 @@ Yamaha XG SysEx commands.
 3. Run `uv sync` to create a virtual environment and install all dependencies. 
    1. `uv sync --extra optional` if you also want `--copy` (copy the output to 
       the clipboard, which needs `pyperclip`)
-   2. `uv sync --extra audio` for `render`, `tune ... --audio` and 
-      `params soundfont` (which need `numpy`, and `tqdm` for the progress bar)
+   2. `uv sync --extra audio` for `render`, `tune ... --audio`, 
+      `params soundfont` and `params balance` (which need `numpy`, and `tqdm` for the progress bar)
    3. `uv sync --extra compress` to also write FLAC, Ogg, Opus and MP3 audio 
       and SF3 SoundFonts (which need `soundfile`). 
    4. The dev environment includes all of the above.
@@ -34,6 +34,9 @@ subcommand:
   instrument parameter files (see
   [Defining your own instrument parameter file](#defining-your-own-instrument-parameter-file)).
 * `params show`, `params check`: print or lint instrument parameter files.
+* `params balance`: rewrite a params file's amplitudes so its instruments are
+  equally loud (see
+  [Balancing instrument loudness](#balancing-instrument-loudness)).
 * `params soundfont`: export instrument parameters as an SF2 or SF3 SoundFont, to hear
   Arcade-like instruments in a MIDI editor (see
   [Hearing the instruments in a MIDI editor](#hearing-the-instruments-in-a-midi-editor)).
@@ -232,6 +235,42 @@ any:
 ```commandline
 uv run midi2mkcd params check -p "my_params.yaml"
 ```
+
+### Balancing instrument loudness
+
+Instruments tuned one at a time can each sound fine alone but be unbalanced in a
+song: sine instruments drown out square and sawtooth ones, for example.
+`params balance` renders every instrument at a few notes across its General MIDI
+program's usual range (and every drum once), measures how loud each sounds
+(peak 100 ms ITU-R BS.1770 K-weighted power, as on a flat speaker) and scales
+amplitudes so each one reaches a common reference level plus an offset for its
+family, waveform or drum role. It writes a copy with only those numbers changed
+(comments and layout are kept) and `melodic_pitch_comp_k` set to 0, and prints a
+before/after table. Needs the `audio` extra.
+
+```commandline
+uv run midi2mkcd params balance -p "my_params.yaml" -o "balanced.yaml" -j
+uv run midi2mkcd params balance -p "my_params.yaml" -o "balanced.yaml" --offsets "offsets.yaml"
+```
+
+By default the reference level is the highest that keeps every amplitude at most
+1024, so most instruments get quieter; turn the game's `music.setVolume()` up to
+make up for it. The default offsets favour bass and leads over pads and strings,
+and kicks and snares over hi-hats and cymbals. Change them with `--offsets`, a
+YAML file merged over the defaults:
+
+```yaml
+families: { strings: -2, synth_pad: -4 }
+waveforms: { sawtooth: 3, square_50: 3 }  # added to the family's offset
+programs: { 73: -2 }                      # replaces family + waveform
+drum_roles: { hihat: -8 }
+drums: { 42: -9 }
+```
+
+`--mode range` keeps the current balance (as heard at MIDI 60) and only evens
+out the difference between that and each instrument's usual range. This
+balances instruments heard alone, not masking in a dense mix, so listen to the
+result in Arcade.
 
 To see what a song needs, `tune report` lists the instruments and drum notes it
 uses (with their General MIDI names), their note and velocity ranges, and
