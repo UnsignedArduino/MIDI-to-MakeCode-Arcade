@@ -27,7 +27,7 @@ import logging
 import math
 import struct
 import wave as wav_file
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from os import PathLike
 from pathlib import PurePath
@@ -43,6 +43,7 @@ from midi2mkcd.arcade.sim_sequencer import (
 from midi2mkcd.arcade.sim_song import render_drum_instrument, render_instrument
 from midi2mkcd.errors import MissingDependencyError
 from midi2mkcd.utils.parallel import check_jobs, resolve_jobs, run_in_processes
+from midi2mkcd.utils.progress import ProgressCallback
 
 if TYPE_CHECKING:
     import numpy as np
@@ -52,9 +53,6 @@ logger = logging.getLogger(__name__)
 
 # A sound the simulator starts: (start time in ms, its play instructions)
 SongEvent = tuple[float, bytes]
-# progress(done, total), e.g. to drive a progress bar; the library never prints
-ProgressCallback = Callable[[int, int], None]
-
 DEFAULT_RATE = 48000
 # Silence between songs played one after another (`songs_events`)
 DEFAULT_GAP_MS = 1000.0

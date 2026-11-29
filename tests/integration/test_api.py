@@ -196,3 +196,12 @@ def test_range_splitting_keeps_every_note_once(notes: range, tracks: int) -> Non
 
 def test_version_matches_installed_metadata() -> None:
     assert __version__ == version("midi2mkcd")
+
+
+def test_convert_reports_each_step() -> None:
+    calls: list[tuple[int, int]] = []
+    result = convert(MIDI, progress=lambda done, total: calls.append((done, total)))
+    total = calls[0][1]
+    assert calls == [(done, total) for done in range(total + 1)]
+    # Reporting progress doesn't change the song
+    assert result.to_typescript() == EXPECTED_HEX

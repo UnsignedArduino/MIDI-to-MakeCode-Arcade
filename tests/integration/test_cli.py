@@ -344,6 +344,31 @@ def test_render_progress_bar(
 
 
 @pytest.mark.parametrize(
+    ("command", "bar"),
+    [("convert", "Converting: 100%"), ("recover-midi", "Recovering: 100%")],
+)
+def test_convert_and_recover_midi_progress_bars(
+    command: str,
+    bar: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tqdm = pytest.importorskip("tqdm")
+    real_tqdm = tqdm.tqdm
+    monkeypatch.setattr(
+        tqdm, "tqdm", lambda **kwargs: real_tqdm(**{**kwargs, "disable": False})
+    )
+    song = tmp_path / "song.ts"
+    song.write_text(convert(FIXTURE_MIDI).to_typescript(), encoding="utf-8")
+    source = INPUT if command == "convert" else str(song)
+    assert run([command, source, "-o", str(tmp_path / "out")]) == 0
+    err = capsys.readouterr().err
+    assert bar in err
+    assert " step/s" in err or "step/s]" in err
+
+
+@pytest.mark.parametrize(
     ("flags", "jobs"),
     [([], 1), (["-j"], None), (["--jobs"], None), (["-j", "auto"], None),
      (["-j", "3"], 3), (["-j3"], 3), (["--jobs=1"], 1)],

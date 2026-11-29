@@ -17,7 +17,7 @@ from midi2mkcd import (
     load_instrument_params,
 )
 from midi2mkcd.arcade.music import encode_song_to_hex
-from midi2mkcd.song_to_midi import song_to_midi
+from midi2mkcd.song_to_midi import RECOVER_STEPS, song_to_midi
 from midi2mkcd.tuning import sample_melodics
 
 ORIGINAL = convert(FIXTURE_MIDI)
@@ -296,3 +296,11 @@ def test_velocity_section_missing_means_127() -> None:
         if msg.type == "note_on" and msg.channel == 9
     }
     assert drum_velocities == {127}
+
+
+def test_progress_reports_each_step() -> None:
+    text = ORIGINAL.to_typescript("code_extra")
+    calls: list[tuple[int, int]] = []
+    midi = song_to_midi(text, progress=lambda done, total: calls.append((done, total)))
+    assert calls == [(done, RECOVER_STEPS) for done in range(RECOVER_STEPS + 1)]
+    assert midi == song_to_midi(text)

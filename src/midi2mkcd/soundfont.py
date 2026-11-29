@@ -43,7 +43,6 @@ from midi2mkcd.arcade.music import (
 from midi2mkcd.arcade.music_types import LFO, DrumInstrument, Instrument
 from midi2mkcd.arcade.sim_sequencer import FREQUENCIES, MUSIC_DEFAULT_VOLUME
 from midi2mkcd.audio import (
-    ProgressCallback,
     _encode,
     _numpy,
     check_audio_format,
@@ -55,6 +54,7 @@ from midi2mkcd.errors import Midi2MkcdError
 from midi2mkcd.midi_to_song.timeline.processor import pitch_compensation_scale
 from midi2mkcd.utils.gm_names import drum_note_name, melodic_instrument_name
 from midi2mkcd.utils.parallel import check_jobs, resolve_jobs, run_in_processes
+from midi2mkcd.utils.progress import ProgressCallback
 
 logger = logging.getLogger(__name__)
 
