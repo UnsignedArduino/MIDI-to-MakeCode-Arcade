@@ -226,6 +226,10 @@ its header comment documents the YAML format and units. In the
 [`examples`](examples) directory,
 [`instrument_params_2.yaml`](examples/instrument_params_2.yaml) was generated
 completely by Claude and sounds interesting.
+[`instrument_params_old.yaml`](examples/instrument_params_old.yaml) is the
+bundled file as it was before it was balanced with `params balance` (see
+[Balancing instrument loudness](#balancing-instrument-loudness)), for songs
+tuned against it; use it with `-p`.
 
 `params check` lints a file without playing anything and prints one problem per
 line (out-of-range values, invalid or duplicate entries, and General MIDI
