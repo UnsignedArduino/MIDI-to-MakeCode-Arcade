@@ -21,9 +21,10 @@ from midi2mkcd.arcade.music_types import Track
 from midi2mkcd.midi_to_song.instruments import InstrumentParameterMapping
 from midi2mkcd.midi_to_song.timeline.processor import pitch_compensation_scale
 from midi2mkcd.utils.gm_names import melodic_instrument_name
+from midi2mkcd.utils.progress import ProgressCallback, Steps
 from midi2mkcd.utils.song_text import SongText, decode_song_hex, parse_song_text
 
-__all__ = ["MIDI_TICKS_PER_BEAT", "song_to_midi"]
+__all__ = ["MIDI_TICKS_PER_BEAT", "RECOVER_STEPS", "song_to_midi"]
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,8 @@ DRUM_CHANNEL = 9
 MELODIC_CHANNELS = [c for c in range(16) if c != DRUM_CHANNEL]
 # The melodic instrument's octave byte, which the params entries don't set
 INSTRUMENT_BYTES_WITHOUT_OCTAVE = 27
+# The `total` that `song_to_midi` reports progress against: one per stage
+RECOVER_STEPS = 7
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,12 @@ class _RecoveredNote:
     velocity: int  # 1-127
 
 
-def song_to_midi(text: str, params: ParamsInput = None) -> bytes:
+def song_to_midi(
+    text: str,
+    params: ParamsInput = None,
+    *,
+    progress: ProgressCallback | None = None,
+) -> bytes:
     """
     Turn generated TypeScript holding one song back into a MIDI file.
 
@@ -55,18 +63,24 @@ def song_to_midi(text: str, params: ParamsInput = None) -> bytes:
     :param params: The instrument params the song was converted with, as YAML text,
      a loaded mapping, or None for the bundled defaults. Used to match instruments
      (unless the text is `code_extra`) and for `melodic_pitch_comp_k`.
+    :param progress: Called as ``progress(done, total)`` with the number of stages
+     done (`RECOVER_STEPS` in all), starting at ``(0, total)``.
     :return: A type 1 MIDI file at 120 BPM.
     :raises InvalidSongError: If the text doesn't hold exactly one valid song.
     :raises InstrumentParamsError: If the params are invalid.
     """
+    steps = Steps(RECOVER_STEPS, progress)
     song_text = parse_song_text(text)
+    steps.advance()
     song = decode_song_hex(song_text.hex)
+    steps.advance()
     if params is None:
         logger.info(
             "Using the bundled default params to match instruments and undo pitch "
             "compensation"
         )
     mapping = _resolve_params(params)
+    steps.advance()
     k = mapping.melodic_pitch_comp_k
     logger.debug(f"Undoing pitch compensation with {k=}")
 
@@ -81,6 +95,7 @@ def song_to_midi(text: str, params: ParamsInput = None) -> bytes:
             drums.extend(_drum_notes(track, drum_map, mapping))
         else:
             melodic.setdefault(program, []).extend(_melodic_notes(track, k))
+    steps.advance()
 
     melodic_slots = _assign_slots(
         [
@@ -94,6 +109,7 @@ def song_to_midi(text: str, params: ParamsInput = None) -> bytes:
         [_Part(None, lane) for lane in _split_lanes(drums)], [DRUM_CHANNEL]
     )
     slots = melodic_slots + drum_slots
+    steps.advance()
     port_count = 1 + max((slot.port for slot in slots), default=0)
     if port_count > 1:
         logger.info(
@@ -107,9 +123,11 @@ def song_to_midi(text: str, params: ParamsInput = None) -> bytes:
         # Every track names its port once there are several: players such as
         # SpessaSynth put tracks without one on the lowest port that is named
         midi.tracks.append(_slot_track(slot, write_port=port_count > 1))
+    steps.advance()
 
     buf = io.BytesIO()
     midi.save(file=buf)
+    steps.advance()
     logger.debug(
         f"Recovered {len(melodic)} melodic programs and {len(drums)} drum notes"
     )

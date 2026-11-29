@@ -17,11 +17,12 @@ from mido import MidiFile
 from midi2mkcd import render
 from midi2mkcd.arcade.music_types import Song
 from midi2mkcd.errors import InvalidMidiError
-from midi2mkcd.midi_to_song import convert_midi_to_song
+from midi2mkcd.midi_to_song import CONVERT_STEPS, convert_midi_to_song
 from midi2mkcd.midi_to_song.instruments import (
     InstrumentParameterMapping,
     load_instrument_params,
 )
+from midi2mkcd.utils.progress import ProgressCallback, Steps
 from midi2mkcd.utils.resources import default_instrument_params_text
 
 __all__ = [
@@ -85,13 +86,21 @@ class ConversionResult:
         return render.to_typescript(self, format)
 
 
-def convert(midi: MidiInput, params: ParamsInput = None) -> ConversionResult:
+def convert(
+    midi: MidiInput,
+    params: ParamsInput = None,
+    *,
+    progress: ProgressCallback | None = None,
+) -> ConversionResult:
     """
     Convert a MIDI file into a MakeCode Arcade song.
 
     :param midi: The MIDI file as bytes, a binary file object, or a path.
     :param params: Instrument parameters as YAML text (not a path), an already-loaded
      mapping, or None for the bundled defaults.
+    :param progress: Called as ``progress(done, total)`` with the number of
+     conversion steps done (reading the MIDI, loading the params, then each stage
+     of the pipeline), starting at ``(0, total)``.
     :return: A `ConversionResult`.
     :raises InvalidMidiError: If the MIDI data can't be parsed.
     :raises InstrumentParamsError: If the params are invalid, or the song uses an
@@ -99,7 +108,12 @@ def convert(midi: MidiInput, params: ParamsInput = None) -> ConversionResult:
     :raises SongConstraintError: If the song can't fit MakeCode Arcade's format.
     :raises OSError: If `midi` is a path that can't be read.
     """
-    return _convert(_load_midi(midi), _resolve_params(params))
+    steps = Steps(2 + CONVERT_STEPS, progress)
+    midi_file = _load_midi(midi)
+    steps.advance()
+    mapping = _resolve_params(params)
+    steps.advance()
+    return _convert(midi_file, mapping, steps=steps)
 
 
 def _load_midi(midi: MidiInput) -> MidiFile:
@@ -154,6 +168,7 @@ def _convert(
     *,
     replace_melodics: int | None = None,
     replace_drums: int | None = None,
+    steps: Steps | None = None,
 ) -> ConversionResult:
     """
     Convert an already-parsed MIDI file. Shared by `convert` and the tuning tools,
@@ -163,6 +178,7 @@ def _convert(
     :param mapping: The instrument parameter mapping. Not modified.
     :param replace_melodics: Play every melodic note with this MIDI program.
     :param replace_drums: Replace every drum note with this MIDI drum note.
+    :param steps: Advanced `CONVERT_STEPS` times, once per pipeline stage.
     :return: A `ConversionResult` with no comments.
     """
     result = convert_midi_to_song(
@@ -170,6 +186,7 @@ def _convert(
         mapping,
         replace_melodics=replace_melodics,
         replace_drums=replace_drums,
+        steps=steps,
     )
     note_event_count = sum(len(track.notes) for track in result.song.tracks)
     warnings = []

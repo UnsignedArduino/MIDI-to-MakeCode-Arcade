@@ -45,6 +45,7 @@ from midi2mkcd.midi_to_song.instruments import (
 )
 from midi2mkcd.utils.gm_names import drum_note_name, melodic_instrument_name
 from midi2mkcd.utils.parallel import check_jobs, resolve_jobs, run_in_processes
+from midi2mkcd.utils.progress import ProgressCallback
 
 if TYPE_CHECKING:
     import numpy as np
@@ -67,7 +68,6 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-ProgressCallback = Callable[[int, int], None]
 Mode = Literal["balance", "range"]
 
 # The K-weighting coefficients below are for 48 kHz

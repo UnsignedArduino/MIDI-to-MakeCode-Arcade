@@ -505,13 +505,18 @@ def _add_tune_common(p: ArgumentParser) -> None:
 
 
 def _run_convert(args: Namespace) -> int:
-    result = convert(args.input, _read_params(args.params))
+    params = _read_params(args.params)
+    with _ProgressBar("Converting", "step") as progress:
+        result = convert(args.input, params, progress=progress)
     return _emit(result.to_typescript(args.format), args.output, args.copy)
 
 
 def _run_recover_midi(args: Namespace) -> int:
     logger.info(f"Reading song from {args.input}")
-    data = song_to_midi(_read_song_text(args.input), _read_params(args.params))
+    text = _read_song_text(args.input)
+    params = _read_params(args.params)
+    with _ProgressBar("Recovering", "step") as progress:
+        data = song_to_midi(text, params, progress=progress)
     return _emit_bytes(data, args.output)
 
 

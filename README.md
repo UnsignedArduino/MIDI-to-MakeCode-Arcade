@@ -13,7 +13,8 @@ Yamaha XG SysEx commands.
    1. `uv sync --extra optional` if you also want `--copy` (copy the output to 
       the clipboard, which needs `pyperclip`)
    2. `uv sync --extra audio` for `render`, `tune ... --audio`, 
-      `params soundfont` and `params balance` (which need `numpy`, and `tqdm` for the progress bar)
+      `params soundfont` and `params balance` (which need `numpy`, and `tqdm` for the progress bar;
+      with `tqdm` installed, `convert` and `recover-midi` show one too)
    3. `uv sync --extra compress` to also write FLAC, Ogg, Opus and MP3 audio 
       and SF3 SoundFonts (which need `soundfile`). 
    4. The dev environment includes all of the above.
@@ -413,6 +414,10 @@ for warning in result.warnings:  # e.g. the simulator crash-risk warning
     print(warning)
 ```
 
+Pass `progress=callback` to get `callback(done, total)` after each conversion
+step (it starts with `(0, total)`), e.g. to show a progress bar in a web front
+end where conversion is slower.
+
 Errors from bad input are subclasses of `midi2mkcd.Midi2MkcdError`:
 `InvalidMidiError` (the MIDI could not be parsed), `InstrumentParamsError` (bad
 YAML, invalid entries, or an instrument the song uses has no entry) and
@@ -422,7 +427,7 @@ YAML, invalid entries, or an instrument the song uses has no entry) and
 installed). The library only logs through the standard `logging` module (the
 `midi2mkcd` logger) and never prints. The tuning tools are in
 `midi2mkcd.tuning`, `midi2mkcd.song_to_midi.song_to_midi(text, params=None)`
-returns recovered MIDI file bytes, and `midi2mkcd.audio` renders audio:
+returns recovered MIDI file bytes (and takes `progress=callback` too), and `midi2mkcd.audio` renders audio:
 `render_song(result.song)` gives float32 samples (numpy; pass
 `progress=callback` to get `callback(done, total)` per sound, and `jobs=N`
 for N worker processes or `jobs=None` for one per CPU; the default 1 starts

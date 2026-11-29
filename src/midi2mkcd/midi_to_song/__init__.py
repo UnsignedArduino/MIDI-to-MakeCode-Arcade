@@ -50,8 +50,12 @@ from midi2mkcd.midi_to_song.timeline.validation import (
     timeline_checks,
     timeline_lyrics_checks,
 )
+from midi2mkcd.utils.progress import Steps
 
 logger = logging.getLogger(__name__)
+
+# How many steps `convert_midi_to_song` advances its `steps` by: one per stage
+CONVERT_STEPS = 14
 
 
 @dataclass
@@ -107,6 +111,7 @@ def convert_midi_to_song(
     *,
     replace_melodics: int | None = None,
     replace_drums: int | None = None,
+    steps: Steps | None = None,
 ) -> ConvertMIDIToSongResult:
     """
     Convert a MIDI file into a MakeCode Arcade song.
@@ -118,12 +123,16 @@ def convert_midi_to_song(
      program instead (used by the tuning tools).
     :param replace_drums: If set, every drum note is replaced with this MIDI drum
      note (used by the tuning tools).
+    :param steps: Advanced once per stage, `CONVERT_STEPS` times in all, to report
+     progress.
     :return: A convertMIDIToSongResult data class.
     :raises InstrumentParamsError: If the song uses an instrument or drum note that
      has no parameters in `mapping`.
     :raises SongConstraintError: If the song cannot fit MakeCode Arcade's format.
     """
     logger.debug("Converting MIDI file into MakeCode Arcade song")
+    if steps is None:
+        steps = Steps(CONVERT_STEPS, None)
 
     song = Song(
         measures=1,
@@ -136,12 +145,15 @@ def convert_midi_to_song(
     logger.debug("Resolving timeline")
 
     global_timeline: list[AbsoluteTimeMessage] = timeline_build(midi_song)
+    steps.advance()
     global_timeline_0: list[AbsoluteTimeMessageWithInstrument] = (
         timeline_find_instrument_data(global_timeline)
     )
+    steps.advance()
     global_timeline_1: list[AbsoluteCompleteNote] = timeline_group_messages(
         global_timeline_0
     )
+    steps.advance()
 
     if replace_melodics is not None:
         logger.debug(
@@ -167,27 +179,36 @@ def convert_midi_to_song(
         if not note.is_drum:
             note.note -= 11  # MIDI 60 (C4) maps to Arcade's C4 of 49
             note.note -= 12  # another octave down makes it correct
+    steps.advance()
 
     global_timeline_2 = timeline_apply_pitch_compensation(
         global_timeline_1, mapping.melodic_pitch_comp_k
     )
+    steps.advance()
     global_timeline_3 = timeline_fix_gate_lens(global_timeline_2, song, mapping)
+    steps.advance()
     global_timeline_4: list[AbsoluteCompleteNoteWithTick] = (
         timeline_quantize_to_song_ticks(global_timeline_3, song)
     )
+    steps.advance()
     global_timeline_5: list[list[AbsoluteCompleteNoteWithTick]] = (
         timeline_group_by_instrument(global_timeline_4)
     )
+    steps.advance()
     global_timeline_6 = timeline_split_tracks_for_ranges(global_timeline_5)
+    steps.advance()
     global_timeline_7: list[list[AbsoluteCompleteChordWithTick]] = (
         timeline_group_into_perfect_chords(global_timeline_6)
     )
+    steps.advance()
     global_timeline_8: list[list[AbsoluteCompleteChordWithTick]] = (
         timeline_split_tracks_for_note_byte_lengths(global_timeline_7)
     )
+    steps.advance()
 
     # Raises exceptions on check failures
     timeline_checks(song, global_timeline_8, mapping)
+    steps.advance()
 
     # Now let's do lyrics
     global_timeline_lyrics_0: list[AbsoluteTimeLyric] = timeline_find_lyrics(
@@ -200,6 +221,7 @@ def convert_midi_to_song(
     # Raises exceptions on check failures
     # Currently none but we'll add this right now
     timeline_lyrics_checks(song, global_timeline_7, global_timeline_lyrics_1)
+    steps.advance()
 
     # With all this pitch checks and timing manipulations done to fit MakeCode Arcade's
     # song's constraints, we should be able to basically map 1-1 to the MakeCode Arcade
@@ -315,6 +337,7 @@ def convert_midi_to_song(
     logger.debug(f"Drum indices to MIDI drum notes: {drum_idx_to_midi_drum}")
 
     logger.debug(f"Track indices to MIDI instruments: {track_idx_to_midi_instrument}")
+    steps.advance()
 
     return ConvertMIDIToSongResult(
         song=song,
