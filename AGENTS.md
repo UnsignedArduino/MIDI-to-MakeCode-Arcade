@@ -14,7 +14,7 @@ uv run midi2mkcd convert song.mid [-p my.yaml] [-o out.ts] [-f hex|code|code_ext
 uv run midi2mkcd recover-midi song.ts -o song.mid    # song text -> MIDI (lossy)
 uv run midi2mkcd render song.mid -o song.wav         # also .flac/.ogg/.opus/.mp3
 uv run midi2mkcd tune {report,replace,sample} song.mid ...
-uv run midi2mkcd params {show,check,soundfont} ...   # soundfont: -o x.sf2 or x.sf3
+uv run midi2mkcd params {show,check,soundfont,balance} ...   # soundfont: -o x.sf2 or x.sf3
 uv run midi2mkcd ... -v                   # debug logging + tracebacks
 uv run pytest                             # parallel via pytest-xdist; -n0 for serial
 uv run ruff check . && uv run ruff format .
@@ -30,7 +30,7 @@ Tests compare against golden files in `tests/fixtures/golden/`, generated from `
 
 ## Architecture
 
-A library with a thin CLI. `cli.py` only parses arguments, reads files, configures logging and calls one library function per command; binary outputs require `-o` and never go to stdout. Public entry point is `api.py::convert`, re-exported from the package root. Other modules (not re-exported): `tuning.py` (tune tools), `song_to_midi/` (reverse conversion), `render.py` (all TypeScript/report text), `audio.py` (song -> simulator play instructions -> samples, mimicking `pxtsim/sound/playInstructions.ts`), `soundfont.py` (hand-written SF2/SF3 writer), `errors.py` (`Midi2MkcdError` hierarchy).
+A library with a thin CLI. `cli.py` only parses arguments, reads files, configures logging and calls one library function per command; binary outputs require `-o` and never go to stdout. Public entry point is `api.py::convert`, re-exported from the package root. Other modules (not re-exported): `tuning.py` (tune tools), `song_to_midi/` (reverse conversion), `render.py` (all TypeScript/report text), `audio.py` (song -> simulator play instructions -> samples, mimicking `pxtsim/sound/playInstructions.ts`), `soundfont.py` (hand-written SF2/SF3 writer), `balance.py` (`params balance`: K-weighted loudness per instrument, rewrites amplitudes in the YAML text in place), `errors.py` (`Midi2MkcdError` hierarchy).
 
 Optional extras: numpy (+ tqdm) is `audio`, soundfile is `compress`. Import them only inside the functions that need them; a missing one raises `MissingDependencyError` naming the extra. The library never prints; long work reports through a `progress(done, total)` callback. `synthesize` and `build_soundfont` take `jobs` (CLI `-j`) for worker processes via `utils/parallel.py`; `jobs=1` (the default) and Pyodide never start a pool, so keep that path serial and unchanged.
 

@@ -18,7 +18,7 @@ from io import TextIOWrapper
 from pathlib import Path
 from typing import Any, Self, TextIO
 
-from midi2mkcd import __version__, audio, render, soundfont, tuning
+from midi2mkcd import __version__, audio, balance, render, soundfont, tuning
 from midi2mkcd.api import (
     ParamsInput,
     convert,
@@ -360,6 +360,53 @@ def build_parser() -> ArgumentParser:
     _add_quality(p, "SF3 samples", "Ignored for SF2.")
     _add_jobs(p, "Render (and for SF3, encode) samples")
     _add_binary_output(p, "SoundFont to write: SF3 if it ends in .sf3, else SF2")
+
+    p = _leaf(params, "balance", _run_params_balance,
+              "Rewrite amplitudes so the instruments are equally loud.",
+              "Render every instrument in PARAMS at a few notes across its\n"
+              "General MIDI program's usual range (and every drum once), measure\n"
+              "how loud each sounds (peak 100 ms K-weighted power, a flat\n"
+              "speaker), and scale amplitudes so each one reaches a common\n"
+              "reference level plus an offset for its family, waveform or drum\n"
+              "role. Writes a copy of PARAMS with only those numbers changed and\n"
+              "melodic_pitch_comp_k set to 0, and prints a before/after table.\n"
+              'Needs numpy: pip install "midi2mkcd[audio]".\n\n'
+              "The default offsets favour bass and leads over pads and strings,\n"
+              "and kicks and snares over hi-hats and cymbals. Change them with\n"
+              "--offsets, a YAML file like:\n\n"
+              "  families: { strings: -2 }\n"
+              "  waveforms: { sawtooth: 3, square_50: 3 }\n"
+              "  programs: { 73: -2 }\n"
+              "  drum_roles: { hihat: -8 }\n"
+              "  drums: { 42: -9 }\n\n"
+              "This balances instruments heard alone: it doesn't model masking\n"
+              "in a dense mix. Listen to the result in MakeCode Arcade.")  # fmt: skip
+    p.add_argument("-p", "--params", type=Path, metavar="PARAMS",
+                   help="Instrument parameter YAML file to balance. Default: the "
+                   "bundled parameters.")  # fmt: skip
+    p.add_argument("--offsets", type=Path, metavar="YAML",
+                   help="Offsets (dB) merged over the defaults.")  # fmt: skip
+    p.add_argument("--mode", choices=("balance", "range"), default="balance",
+                   help="balance: every instrument to the reference plus its "
+                   "offset. range: keep the current balance as heard at MIDI 60 "
+                   "and only even out each instrument's range (offsets are "
+                   "ignored). Default: balance.")  # fmt: skip
+    p.add_argument("--reference", type=float, metavar="DB",
+                   help="Reference level in dB. Default: the highest that keeps "
+                   "every amplitude at most 1024; with a given level, instruments "
+                   "that can't reach it are clamped and reported.")  # fmt: skip
+    p.add_argument("--notes-per-instrument", type=_positive_int,
+                   default=balance.DEFAULT_NOTES_PER_INSTRUMENT, metavar="N",
+                   help="Test notes per melodic instrument. Default: "
+                   f"{balance.DEFAULT_NOTES_PER_INSTRUMENT}.")  # fmt: skip
+    p.add_argument("--no-verify", action="store_true",
+                   help="Skip rendering again after rounding (halves the "
+                   "time).")  # fmt: skip
+    _add_jobs(p, "Render")
+    p.add_argument("-o", "--output", type=Path, metavar="OUT", required=True,
+                   help="Balanced YAML file to write (overwritten if it exists; "
+                   "may not be PARAMS). Required.")  # fmt: skip
+    _add_verbose(p)
     return parser
 
 
@@ -681,6 +728,33 @@ def _run_params_soundfont(args: Namespace) -> int:
             jobs=args.jobs,
         )
     return _emit_bytes(data, args.output)
+
+
+def _run_params_balance(args: Namespace) -> int:
+    if args.params is not None and args.output.resolve() == args.params.resolve():
+        raise Midi2MkcdError("-o must not be the input file; write a copy")
+    if args.params is None:
+        text = default_instrument_params_text()
+    else:
+        logger.info(f"Reading instrument params from {args.params}")
+        text = args.params.read_text(encoding="utf-8")
+    offsets = balance.DEFAULT_OFFSETS
+    if args.offsets is not None:
+        offsets = balance.load_offsets(args.offsets.read_text(encoding="utf-8"))
+    with _ProgressBar("Measuring", "instrument") as progress:
+        result = balance.balance_params(
+            text,
+            offsets=offsets,
+            mode=args.mode,
+            reference_db=args.reference,
+            notes_per_instrument=args.notes_per_instrument,
+            verify=not args.no_verify,
+            progress=progress,
+            jobs=args.jobs,
+        )
+    args.output.write_text(result.yaml_text, encoding="utf-8")
+    logger.info(f"Wrote {args.output}")
+    return _emit(render.balance_report(result), None, copy=False)
 
 
 def _read_params(path: Path | None, *, allow_incomplete: bool = False) -> ParamsInput:

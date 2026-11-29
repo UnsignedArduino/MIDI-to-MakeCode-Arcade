@@ -579,3 +579,25 @@ def test_params_soundfont_writes_an_sf3(
     assert sf3.presets == sf2.presets and sf3.instruments == sf2.instruments
     assert all(h.sample_type == 0x11 for h in sf3.samples)
     assert len(sf3_path.read_bytes()) < len(sf2_path.read_bytes())
+
+
+def test_params_balance(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "balanced.yaml"
+    assert run(["params", "balance", "--no-verify", "-o", str(out)]) == 0
+    report = capsys.readouterr().out
+    assert "Reference level:" in report
+    assert "Acoustic Grand Piano" in report
+    text = out.read_text(encoding="utf-8")
+    assert "melodic_pitch_comp_k: 0\n" in text
+    assert len(text.splitlines()) == len(default_instrument_params_text().splitlines())
+    assert run(["params", "check", "-p", str(out)]) == 0
+
+
+def test_params_balance_refuses_to_overwrite_its_input(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    params = tmp_path / "params.yaml"
+    params.write_text(default_instrument_params_text(), encoding="utf-8")
+    assert run(["params", "balance", "-p", str(params), "-o", str(params)]) == 1
+    assert "must not be the input" in capsys.readouterr().err
+    assert params.read_text(encoding="utf-8") == default_instrument_params_text()
