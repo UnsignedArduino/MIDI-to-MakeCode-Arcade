@@ -296,7 +296,10 @@ def build_parser() -> ArgumentParser:
               "List the instruments and drum notes the song uses.",
               "Print a table of the instruments and drum notes INPUT uses (with\n"
               "their General MIDI names), their note and velocity ranges, and\n"
-              "whether PARAMS has an entry for each.")  # fmt: skip
+              "whether PARAMS has an entry for each. Then list any program\n"
+              "changes ignored because another track sets the same channel at\n"
+              "the same time and only it plays there (MuseScore exports of big\n"
+              "scores do this).")  # fmt: skip
     _add_input(p, "MIDI file to report on.")
     _add_tune_common(p)
 
@@ -684,7 +687,9 @@ def _minutes_seconds(ms: float) -> str:
 
 def _run_tune_report(args: Namespace) -> int:
     params = _read_params(args.params, allow_incomplete=args.allow_incomplete)
-    text = render.usage_report(tuning.report(args.input, params))
+    text = render.usage_report(
+        tuning.report(args.input, params), tuning.ignored_instrument_changes(args.input)
+    )
     return _emit(text, args.output, args.copy)
 
 

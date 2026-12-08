@@ -14,6 +14,7 @@ from midi2mkcd.utils.gm_names import drum_note_name, melodic_instrument_name
 if TYPE_CHECKING:
     from midi2mkcd.api import ConversionResult, OutputFormat
     from midi2mkcd.balance import BalanceResult
+    from midi2mkcd.midi_to_song.models import IgnoredInstrumentChange
     from midi2mkcd.tuning import InstrumentUsage
 
 GENERATED_BY = (
@@ -107,14 +108,51 @@ def _table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     )
 
 
-def usage_report(usages: Sequence[InstrumentUsage]) -> str:
+def usage_report(
+    usages: Sequence[InstrumentUsage],
+    ignored: Sequence[IgnoredInstrumentChange] = (),
+) -> str:
     """
-    Render `tuning.report` output as a plain-text table.
+    Render `tuning.report` output as a plain-text table, followed by
+    `tuning.ignored_instrument_changes` output if there is any.
 
     :param usages: The instrument usages, in display order.
-    :return: The table, one line per usage after a header line, with no trailing
-     newline.
+    :param ignored: The instrument changes conversion skips.
+    :return: The table, one line per usage after a header line, then a blank line
+     and one line per ignored change after a heading, with no trailing newline.
     """
+    table = _usage_table(usages)
+    if not ignored:
+        return table
+    lines = [
+        "",
+        (
+            "Ignored instrument changes (another track sets the same channel at "
+            "the same time and only it plays there):"
+        ),
+    ]
+    for c in ignored:
+        lines.append(
+            f"  port {c.port} channel {c.channel + 1} at {c.time:.2f}s: "
+            f"{_instrument_change_text(c.kind, c.value)} from track {c.track} "
+            f"{_track_label(c.track_name)}ignored, "
+            f"{_instrument_change_text(c.kind, c.kept_value)} from track "
+            f"{c.kept_track} {_track_label(c.kept_track_name)}kept"
+        )
+    return "\n".join([table, *lines])
+
+
+def _instrument_change_text(kind: str, value: int) -> str:
+    if kind == "program":
+        return f"program {value} ({melodic_instrument_name(value)})"
+    return f"{kind} {value}"
+
+
+def _track_label(name: str | None) -> str:
+    return "" if name is None else f"{name!r} "
+
+
+def _usage_table(usages: Sequence[InstrumentUsage]) -> str:
     headers = ("kind", "number", "name", "notes", "range", "velocity", "mapped")
     rows = [
         (

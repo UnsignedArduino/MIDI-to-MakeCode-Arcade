@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import Literal
 
 from mido import Message
 
@@ -27,6 +28,34 @@ class AbsoluteTimeMessage:
     msg: (
         Message  # note_on, note_off, program_change, control_change (where control = 0)
     )
+
+
+type InstrumentChangeKind = Literal["program", "bank select MSB", "bank select LSB"]
+
+
+@dataclass(frozen=True)
+class IgnoredInstrumentChange:
+    """
+    A program change or bank select that is skipped because another track sets the
+    same port and channel to something else at the same tick, and only that other
+    track plays notes there. MuseScore writes these when a score needs more than 16
+    channels: an instrument's unused articulation channels (pizzicato, tremolo,
+    muted guitar...) wrap onto channels another instrument already plays on.
+    """
+
+    track: int
+    track_name: str | None
+    msg_idx: int  # index of the message within its track
+    tick: int  # absolute MIDI tick
+    time: float  # absolute time in seconds
+    port: int
+    channel: int  # 0-based
+    kind: InstrumentChangeKind
+    value: int
+    # The track whose change is applied instead (the last one at that tick)
+    kept_track: int
+    kept_track_name: str | None
+    kept_value: int
 
 
 @dataclass

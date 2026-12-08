@@ -1,6 +1,8 @@
 import logging
+from collections import defaultdict
+from collections.abc import Callable
 
-from mido import MidiFile, tick2second
+from mido import Message, MidiFile, MidiTrack, tick2second
 
 from midi2mkcd.midi_to_song import AbsoluteTimeLyric
 from midi2mkcd.midi_to_song.models import (
@@ -10,6 +12,8 @@ from midi2mkcd.midi_to_song.models import (
     AbsoluteTimeMessageWithInstrument,
     ChannelState,
     DrumDeterminationSource,
+    IgnoredInstrumentChange,
+    InstrumentChangeKind,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,18 +65,18 @@ def timeline_build(midi_song: MidiFile) -> list[AbsoluteTimeMessage]:
     current_abs_time = 0.0  # in seconds (*_time is seconds)
     last_abs_ticks = 0  # in MIDI ticks (*_ticks is MIDI ticks)
 
-    track_ports = {i: 0 for i in range(len(midi_song.tracks))}
-    # Prescan each track for the first meta midi_port message
-    # Although technically we shouldn't need to do this, some notation software (notably
-    # MuseScore in my testing) seem to skip midi_port for the first batch of CCs and PC
-    # in every track, and so CCs and PCs go to port 0 while the note data goes to
-    # another port
-    # This sets up a default port that usually works
-    for i, track in enumerate(midi_song.tracks):
-        for msg in track:
-            if msg.type == "midi_port":
-                track_ports[i] = msg.port
-                break
+    track_ports = _initial_track_ports(midi_song)
+
+    ignored = find_ignored_instrument_changes(midi_song)
+    for change in ignored:
+        logger.info(
+            f"Ignoring {change.kind} {change.value} from track {change.track} "
+            f"({change.track_name!r}) on port {change.port} channel "
+            f"{change.channel + 1} at {change.time:.2f}s: track {change.kept_track} "
+            f"({change.kept_track_name!r}) plays there and sets "
+            f"{change.kept_value} at the same time"
+        )
+    ignored_msgs = {(change.track, change.msg_idx) for change in ignored}
 
     for item in all_msgs_with_abs_ticks:
         msg = item.msg
@@ -90,6 +94,8 @@ def timeline_build(midi_song: MidiFile) -> list[AbsoluteTimeMessage]:
             current_tempo = msg.tempo
         elif msg.type == "midi_port":
             track_ports[track_idx] = msg.port
+        elif (track_idx, item.msg_idx) in ignored_msgs:
+            msgs_skipped += 1
         # Keep note on/off, program change, sysex, control change (only if control is 0
         # or 32 which is the bank select MSB/LSB), and lyrics
         elif msg.type in (
@@ -112,6 +118,138 @@ def timeline_build(midi_song: MidiFile) -> list[AbsoluteTimeMessage]:
     )
 
     return global_timeline
+
+
+def _initial_track_ports(midi_song: MidiFile) -> dict[int, int]:
+    """
+    The port each track starts on: that of its first midi_port message, or 0.
+
+    Although technically we shouldn't need to do this, some notation software (notably
+    MuseScore in my testing) writes midi_port after the first batch of CCs and PCs in
+    every track instead of before, and so CCs and PCs would go to port 0 while the note
+    data goes to another port. This sets up a default port that usually works.
+    """
+    track_ports = {i: 0 for i in range(len(midi_song.tracks))}
+    for i, track in enumerate(midi_song.tracks):
+        for msg in track:
+            if msg.type == "midi_port":
+                track_ports[i] = msg.port
+                break
+    return track_ports
+
+
+def _instrument_change(msg: Message) -> tuple[InstrumentChangeKind, int] | None:
+    """The kind and value of a program change or bank select, else None."""
+    if msg.type == "program_change":
+        return "program", msg.program
+    if msg.type == "control_change" and msg.control == 0:
+        return "bank select MSB", msg.value
+    if msg.type == "control_change" and msg.control == 32:
+        return "bank select LSB", msg.value
+    return None
+
+
+def _track_name(track: MidiTrack) -> str | None:
+    for msg in track:
+        if msg.type == "track_name":
+            return str(msg.name)
+    return None
+
+
+def _tick_to_seconds(midi_song: MidiFile) -> Callable[[int], float]:
+    """A function from absolute tick to seconds, following every track's tempo
+    changes the way `timeline_build` does."""
+    changes: list[tuple[int, int, int, int]] = []  # (tick, track, index, tempo)
+    for i, track in enumerate(midi_song.tracks):
+        tick = 0
+        for j, msg in enumerate(track):
+            tick += msg.time
+            if msg.type == "set_tempo":
+                changes.append((tick, i, j, msg.tempo))
+    changes.sort()
+    ticks_per_beat = midi_song.ticks_per_beat
+
+    def convert(tick: int) -> float:
+        seconds, last_tick, tempo = 0.0, 0, 500000
+        for change_tick, _, _, new_tempo in changes:
+            if change_tick >= tick:
+                break
+            seconds += tick2second(change_tick - last_tick, ticks_per_beat, tempo)
+            last_tick, tempo = change_tick, new_tempo
+        return seconds + float(tick2second(tick - last_tick, ticks_per_beat, tempo))
+
+    return convert
+
+
+def find_ignored_instrument_changes(
+    midi_song: MidiFile,
+) -> list[IgnoredInstrumentChange]:
+    """
+    Find program changes and bank selects that clobber another track's at the same
+    tick on a channel only the other track plays, so `timeline_build` skips them.
+
+    MuseScore gives every articulation of an instrument (pizzicato, tremolo, muted
+    guitar...) its own channel, and in a big score wraps them onto channels another
+    instrument already plays on in the same port. All of their program changes are
+    at tick 0, so which one wins depends on track order, and e.g. the voice plays
+    as tremolo strings. The order of simultaneous events in different tracks isn't
+    defined anyway, so preferring the track that plays there is a safe tie-break:
+    program changes at different ticks (a DAW reusing a channel over time) and
+    several at the same tick from the same track are left alone.
+
+    :param midi_song: `MidiFile` object.
+    :return: The changes to skip, in track order.
+    """
+    initial_ports = _initial_track_ports(midi_song)
+    # (port, channel) -> tracks that play a note there
+    players: dict[tuple[int, int], set[int]] = defaultdict(set)
+    # (tick, port, channel, kind) -> [(track, message index, value)], in file order
+    changes: dict[
+        tuple[int, int, int, InstrumentChangeKind], list[tuple[int, int, int]]
+    ] = defaultdict(list)
+    for i, track in enumerate(midi_song.tracks):
+        port = initial_ports[i]
+        tick = 0
+        for j, msg in enumerate(track):
+            tick += msg.time
+            if msg.type == "midi_port":
+                port = msg.port
+            elif msg.type == "note_on" and msg.velocity > 0:
+                players[(port, msg.channel)].add(i)
+            elif (change := _instrument_change(msg)) is not None:
+                kind, value = change
+                changes[(tick, port, msg.channel, kind)].append((i, j, value))
+
+    seconds_at = _tick_to_seconds(midi_song)
+    names = [_track_name(track) for track in midi_song.tracks]
+    ignored: list[IgnoredInstrumentChange] = []
+    for (tick, port, channel, kind), group in changes.items():
+        senders = {track for track, _, _ in group}
+        keepers = senders & players.get((port, channel), set())
+        if not keepers or keepers == senders:
+            continue
+        # The last of the playing tracks' changes is the one that takes effect
+        kept_track, _, kept_value = [c for c in group if c[0] in keepers][-1]
+        ignored.extend(
+            IgnoredInstrumentChange(
+                track=track,
+                track_name=names[track],
+                msg_idx=idx,
+                tick=tick,
+                time=seconds_at(tick),
+                port=port,
+                channel=channel,
+                kind=kind,
+                value=value,
+                kept_track=kept_track,
+                kept_track_name=names[kept_track],
+                kept_value=kept_value,
+            )
+            for track, idx, value in group
+            if track not in keepers and value != kept_value
+        )
+    ignored.sort(key=lambda c: (c.track, c.msg_idx))
+    return ignored
 
 
 def timeline_find_instrument_data(

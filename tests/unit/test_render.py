@@ -2,6 +2,7 @@ import pytest
 
 from midi2mkcd.api import ConversionResult
 from midi2mkcd.arcade.music_types import Song
+from midi2mkcd.midi_to_song.models import IgnoredInstrumentChange
 from midi2mkcd.render import GENERATED_BY, to_typescript, usage_report
 from midi2mkcd.tuning import InstrumentUsage
 
@@ -56,6 +57,33 @@ def test_usage_report_table() -> None:
         "melodic  0       Acoustic Grand Piano  14     53-67  60-100    yes\n"
         "drum     36      Bass Drum 1           4      36-36  100-100   NO"
     )
+
+
+def test_usage_report_lists_ignored_changes() -> None:
+    usages = [InstrumentUsage("melodic", 52, 1, 60, 60, 80, 80, True)]
+    ignored = [
+        IgnoredInstrumentChange(
+            5, "Kontrabass", 30, 0, 0.0, 0, 0, "program", 44, 0, "Stimme", 52
+        ),
+        IgnoredInstrumentChange(
+            2, None, 1, 960, 1.5, 1, 9, "bank select MSB", 0, 1, None, 127
+        ),
+    ]
+    assert usage_report(usages, ignored).splitlines()[2:] == [
+        "",
+        (
+            "Ignored instrument changes (another track sets the same channel at "
+            "the same time and only it plays there):"
+        ),
+        (
+            "  port 0 channel 1 at 0.00s: program 44 (Tremolo Strings) from track 5 "
+            "'Kontrabass' ignored, program 52 (Choir Aahs) from track 0 'Stimme' kept"
+        ),
+        (
+            "  port 1 channel 10 at 1.50s: bank select MSB 0 from track 2 ignored, "
+            "bank select MSB 127 from track 1 kept"
+        ),
+    ]
 
 
 def test_usage_report_names_unknown_numbers() -> None:

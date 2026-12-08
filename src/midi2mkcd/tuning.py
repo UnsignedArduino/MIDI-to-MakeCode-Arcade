@@ -29,7 +29,9 @@ from midi2mkcd.midi_to_song.instruments import (
     InstrumentParameterMapping,
     load_instrument_params_with_problems,
 )
+from midi2mkcd.midi_to_song.models import IgnoredInstrumentChange
 from midi2mkcd.midi_to_song.timeline.parser import (
+    find_ignored_instrument_changes,
     timeline_build,
     timeline_find_instrument_data,
     timeline_group_messages,
@@ -43,6 +45,7 @@ __all__ = [
     "check_params",
     "convert_replaced",
     "drum_samples",
+    "ignored_instrument_changes",
     "melodic_samples",
     "report",
     "sample_drums",
@@ -237,6 +240,19 @@ def report(midi: MidiInput, params: ParamsInput = None) -> list[InstrumentUsage]
         )
     usages.sort(key=lambda u: (u.kind == "drum", u.number))
     return usages
+
+
+def ignored_instrument_changes(midi: MidiInput) -> list[IgnoredInstrumentChange]:
+    """
+    List the program changes and bank selects conversion skips because they clobber
+    another track's on a channel only that track plays (see
+    `IgnoredInstrumentChange`), to explain instruments that sound swapped.
+
+    :param midi: See `midi2mkcd.convert`.
+    :return: The skipped changes, in track order.
+    :raises InvalidMidiError: If the MIDI data can't be parsed.
+    """
+    return find_ignored_instrument_changes(_load_midi(midi))
 
 
 def check_params(params: str | InstrumentParameterMapping) -> list[str]:

@@ -144,6 +144,13 @@ Features:
 * Per note velocity (stored per chord in the song)
 * Lyric meta messages
 
+MuseScore exports of scores that need more than 16 channels give an
+instrument's unused articulation channels (pizzicato, tremolo, muted guitar...)
+channels another instrument already plays on, so e.g. the voice plays as
+tremolo strings in any MIDI player. When two tracks set the same channel's
+instrument at the same moment and only one of them plays there, its setting
+wins. `tune report` lists the changes it ignored.
+
 ### Recovering a MIDI file
 
 If you only have the converted code, `recover-midi` turns it back into a MIDI
@@ -293,6 +300,10 @@ melodic  0       Acoustic Grand Piano  14     53-67  60-100    yes
 melodic  48      String Ensemble 1     3      48-55  80-80     NO
 drum     36      Bass Drum 1           4      36-36  100-100   yes
 ```
+
+If instruments sound swapped, the lines after the table list any program
+changes that were ignored because another track sets the same channel at the
+same time (see [MIDI standards/features supported](#midi-standardsfeatures-supported)).
 
 You can use something like
 [SpessaSynth](https://spessasus.github.io/SpessaSynth/) as it is a simple web

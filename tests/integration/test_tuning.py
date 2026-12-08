@@ -96,6 +96,10 @@ def test_report_marks_unmapped_instead_of_raising() -> None:
     assert mapped[("melodic", 0)] is True
 
 
+def test_the_fixture_has_no_ignored_instrument_changes() -> None:
+    assert tuning.ignored_instrument_changes(MIDI) == []
+
+
 def test_check_params_finds_nothing_in_the_bundled_params() -> None:
     assert tuning.check_params(default_instrument_params_text()) == []
 
