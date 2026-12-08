@@ -63,6 +63,10 @@ class ConversionResult:
     # Starting tick of each lyric, parallel to `lyric_texts`
     lyric_ticks: list[int]
     lyric_texts: list[str]
+    # Voice of each lyric (an index into `lyric_voice_names`), parallel to
+    # `lyric_texts`; both are empty when the song has at most one voice of lyrics
+    lyric_voices: list[int]
+    lyric_voice_names: list[str]
     # Total note events (chords) across all tracks
     note_event_count: int
     # Human-readable warnings for a front end to display
@@ -204,6 +208,8 @@ def _convert(
         track_idx_to_midi_instrument=result.track_idx_to_midi_instrument,
         lyric_ticks=result.lyric_ticks,
         lyric_texts=result.lyric_texts,
+        lyric_voices=result.lyric_voices,
+        lyric_voice_names=result.lyric_voice_names,
         note_event_count=note_event_count,
         warnings=warnings,
     )

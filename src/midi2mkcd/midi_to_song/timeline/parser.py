@@ -15,6 +15,7 @@ from midi2mkcd.midi_to_song.models import (
     IgnoredInstrumentChange,
     InstrumentChangeKind,
 )
+from midi2mkcd.utils.strings import decode_lyric_text
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +108,10 @@ def timeline_build(midi_song: MidiFile) -> list[AbsoluteTimeMessage]:
         ) or (msg.type == "control_change" and msg.control in (0, 32)):
             global_timeline.append(
                 AbsoluteTimeMessage(
-                    time=current_abs_time, port=track_ports[track_idx], msg=msg
+                    time=current_abs_time,
+                    port=track_ports[track_idx],
+                    msg=msg,
+                    track=track_idx,
                 )
             )
         else:
@@ -147,6 +151,17 @@ def _instrument_change(msg: Message) -> tuple[InstrumentChangeKind, int] | None:
     if msg.type == "control_change" and msg.control == 32:
         return "bank select LSB", msg.value
     return None
+
+
+def timeline_track_names(midi_song: MidiFile) -> list[str | None]:
+    """
+    The name of each track, decoded like lyrics are.
+
+    :param midi_song: `MidiFile` object.
+    :return: Each track's first track_name, or None if it has none.
+    """
+    names = [_track_name(track) for track in midi_song.tracks]
+    return [None if name is None else decode_lyric_text(name) for name in names]
 
 
 def _track_name(track: MidiTrack) -> str | None:
@@ -412,7 +427,7 @@ def timeline_find_lyrics(
     logger.debug("Finding lyrics in the timeline")
 
     timeline_lyrics = [
-        AbsoluteTimeLyric(time=item.time, msg=item.msg)
+        AbsoluteTimeLyric(time=item.time, msg=item.msg, track=item.track)
         for item in timeline
         if item.msg.type == "lyrics"
     ]

@@ -38,7 +38,7 @@ The bundled default params are `src/midi2mkcd/resources/instrument_params.yaml` 
 
 **Core pipeline** (`midi_to_song/__init__.py::convert_midi_to_song`): a chain of stages over dataclasses from `midi_to_song/models.py`:
 
-1. `timeline/parser.py`: absolute-time messages, per-port/channel instrument state (program changes, drum switching), note on/off pairing, lyrics.
+1. `timeline/parser.py`: absolute-time messages, per-port/channel instrument state (program changes, drum switching), note on/off pairing, lyrics (with their track, which `processor.py` splits into lyric voices).
 2. Melodic pitch shift to Arcade's numbering (plus an empirical octave down); drums aren't shifted.
 3. `timeline/processor.py`: gate-length fixes (attack < gate + release, avoids a pxt bug), quantizing, grouping by instrument, chords, and track splitting when format limits would be exceeded.
 4. `timeline/validation.py`: hard format checks.

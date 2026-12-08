@@ -21,7 +21,14 @@ CONST = re.compile(
     r"^\s*const\s+(?P<name>\w+)\s*(?::\s*[\w\[\]]+\s*)?=\s*(?P<value>.*?);?\s*$",
     re.MULTILINE,
 )
-EXTRA_CONSTS = ("midiDrumNoteMap", "trackInstrumentMap", "lyricTicks", "lyricTexts")
+EXTRA_CONSTS = (
+    "midiDrumNoteMap",
+    "trackInstrumentMap",
+    "lyricTicks",
+    "lyricTexts",
+    "lyricVoices",
+    "lyricVoiceNames",
+)
 
 
 @dataclass(frozen=True)
@@ -37,6 +44,9 @@ class SongText:
     track_instrument_map: list[int] = field(default_factory=list)
     lyric_ticks: list[int] = field(default_factory=list)
     lyric_texts: list[str] = field(default_factory=list)
+    # Empty when the song has at most one voice (or predates voices)
+    lyric_voices: list[int] = field(default_factory=list)
+    lyric_voice_names: list[str] = field(default_factory=list)
 
 
 def parse_song_text(text: str) -> SongText:
@@ -69,6 +79,8 @@ def parse_song_text(text: str) -> SongText:
         track_instrument_map=_int_array(consts, "trackInstrumentMap"),
         lyric_ticks=_int_array(consts, "lyricTicks"),
         lyric_texts=_str_array(consts, "lyricTexts"),
+        lyric_voices=_int_array(consts, "lyricVoices"),
+        lyric_voice_names=_str_array(consts, "lyricVoiceNames"),
     )
 
 

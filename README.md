@@ -104,6 +104,14 @@ viewer (use arrow keys to highlight a track if desired), and the lyric viewer.
 Any lyrics (lyric meta message only so far) in the MIDI file will also be 
 exported.
 
+Lyrics sung at the same time are split into voices: each track's lyrics are a
+voice, and so is each verse when a score editor writes several verses under the
+same notes (several lyrics at the same MIDI tick in a track). A track that only
+repeats another's lyrics is dropped, and tracks with only a few stray lyrics are
+folded into the other voices. `lyricVoices` gives the voice of each lyric (an
+index into `lyricVoiceNames`, the voices' track names); both are empty when a
+song has a single voice, so `lyricTicks` and `lyricTexts` stay as they were.
+
 Add `-v` to any command for debug logging (and full tracebacks for errors).
 
 #### Simulator crash risk (WebAudio memory leak)
@@ -174,7 +182,8 @@ The input is a text file holding exactly one `` hex`...` `` song, i.e. the
 output of `convert` in any format (not `tune sample`, which holds several).
 It is lossy: timing is quantized to the song's ticks (written at 120 BPM),
 note lengths include the converter's gate fix, and velocities are approximate.
-A `-f code_extra` file gives the exact instruments, drum notes and lyrics.
+A `-f code_extra` file gives the exact instruments, drum notes and lyrics
+(each lyric voice in its own track).
 From plain hex, instruments and drums are found by matching each track
 against the instrument parameter file (pass the one you converted with as
 `-p`), and lyrics are lost. More than 15 instruments spill onto a second MIDI

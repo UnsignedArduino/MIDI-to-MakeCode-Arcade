@@ -28,6 +28,7 @@ class AbsoluteTimeMessage:
     msg: (
         Message  # note_on, note_off, program_change, control_change (where control = 0)
     )
+    track: int = 0  # index of the MIDI track the message came from
 
 
 type InstrumentChangeKind = Literal["program", "bank select MSB", "bank select LSB"]
@@ -86,6 +87,8 @@ class AbsoluteTimeMessageWithInstrument:
 class AbsoluteTimeLyric:
     time: float
     msg: Message
+    track: int = 0  # index of the MIDI track the lyric came from
+    voice: int = 0  # index into the song's lyric voices
 
 
 @dataclass
@@ -116,6 +119,7 @@ class AbsoluteCompleteNoteWithTick:
 class AbsoluteCompleteLyricWithTick:
     tick: int
     lyric: str
+    voice: int = 0  # index into the song's lyric voices
 
 
 @dataclass
