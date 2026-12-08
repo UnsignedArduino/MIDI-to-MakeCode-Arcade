@@ -4,3 +4,5 @@ const midiDrumNoteMap: number[] = [36, 38, 42];
 const trackInstrumentMap: number[] = [0, 48, -1];
 const lyricTicks: number[] = [0, 24, 48, 96];
 const lyricTexts: string[] = ["Hel", "lo ", "café ", "world"];
+const lyricVoices: number[] = [];
+const lyricVoiceNames: string[] = [];

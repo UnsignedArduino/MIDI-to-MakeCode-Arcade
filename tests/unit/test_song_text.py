@@ -27,6 +27,22 @@ def test_code_extra_constants() -> None:
     assert song.track_instrument_map == [0, -1]
     assert song.lyric_ticks == [0, 24]
     assert song.lyric_texts == ["café ", 'a "b"; c]', "日本"]
+    assert song.lyric_voices == []
+    assert song.lyric_voice_names == []
+
+
+def test_lyric_voices() -> None:
+    text = (
+        "const songHex = hex`0078`;\n"
+        "const trackInstrumentMap: number[] = [0];\n"
+        "const lyricTicks: number[] = [0, 0];\n"
+        'const lyricTexts: string[] = ["a", "b"];\n'
+        "const lyricVoices: number[] = [0, 1];\n"
+        'const lyricVoiceNames: string[] = ["Lead", "Back\\u00e9"];\n'
+    )
+    song = parse_song_text(text)
+    assert song.lyric_voices == [0, 1]
+    assert song.lyric_voice_names == ["Lead", "Backé"]
 
 
 @pytest.mark.parametrize(

@@ -67,6 +67,9 @@ def to_typescript(result: ConversionResult, format: OutputFormat = "hex") -> str
             f"{result.track_idx_to_midi_instrument};\n"
             f"const lyricTicks: number[] = {result.lyric_ticks};\n"
             f"const lyricTexts: string[] = {format_ts_str_array(result.lyric_texts)};\n"
+            f"const lyricVoices: number[] = {result.lyric_voices};\n"
+            f"const lyricVoiceNames: string[] = "
+            f"{format_ts_str_array(result.lyric_voice_names)};\n"
         )
     else:
         raise ValueError(f"Unknown output format: {format!r}")

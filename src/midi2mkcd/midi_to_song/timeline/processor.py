@@ -196,11 +196,112 @@ def timeline_lyrics_quantize_to_song_ticks(
         new_start_tick = round(old_lyric.time / tick_time)
         res.append(
             AbsoluteCompleteLyricWithTick(
-                tick=new_start_tick, lyric=decode_lyric_text(old_lyric.msg.text)
+                tick=new_start_tick,
+                lyric=decode_lyric_text(old_lyric.msg.text),
+                voice=old_lyric.voice,
             )
         )
 
     return res
+
+
+# A voice with fewer lyrics than this is folded into the other voices
+MIN_LYRICS_PER_VOICE = 8
+
+
+def timeline_lyrics_assign_voices(
+    timeline: list[AbsoluteTimeLyric], track_names: list[str | None]
+) -> tuple[list[AbsoluteTimeLyric], list[str]]:
+    """
+    Split the lyrics into voices (lines of lyrics that can be sung at the same time)
+    so a front end can show each on its own.
+
+    DAWs and score editors write a part's lyrics into that part's track, so each track
+    is a voice. Score editors also write the verses printed under one note (verse 1,
+    verse 2, ...) as several lyrics at the same MIDI tick, so within a track the n-th
+    lyric at a tick goes to the track's n-th voice. A lyric alone at its tick goes to
+    the first voice, as MIDI doesn't say which verse it belongs to. This works on the
+    exact MIDI timing, so syllables that are only close together stay in one voice.
+
+    A voice whose every lyric (time and text) is in an earlier voice is dropped as a
+    copy, as some files repeat the lyrics in several tracks. A voice with fewer than
+    `MIN_LYRICS_PER_VOICE` lyrics is folded into the others: each lyric that isn't a
+    copy of one in them moves to the voice with the nearest lyric that has nothing at
+    that time (it stays put if there is none), so stray syllables don't each get a
+    voice.
+
+    :param timeline: The lyrics, sorted by time, then track, then order in the track.
+    :param track_names: The name of each MIDI track, or None if it has none.
+    :return: The lyrics with `voice` set (copies removed, order kept), and the name of
+     each voice: its track's name, with " (n)" added for a track's n-th verse.
+    """
+    logger.debug("Assigning lyrics to voices")
+
+    # (track, n-th lyric at its time in that track) of each lyric
+    keys: list[tuple[int, int]] = []
+    at_time: dict[tuple[int, float], int] = defaultdict(int)  # (track, time) -> count
+    for lyric in timeline:
+        n = at_time[(lyric.track, lyric.time)]
+        at_time[(lyric.track, lyric.time)] += 1
+        keys.append((lyric.track, n))
+    voice_keys = sorted(set(keys))
+    voice_of_lyric: list[int | None] = [voice_keys.index(key) for key in keys]
+
+    def contents(voice: int) -> set[tuple[float, str]]:
+        return {
+            (lyric.time, lyric.msg.text)
+            for lyric, v in zip(timeline, voice_of_lyric, strict=True)
+            if v == voice
+        }
+
+    # Drop voices that copy earlier ones
+    earlier: set[tuple[float, str]] = set()
+    for voice in range(len(voice_keys)):
+        these = contents(voice)
+        if these <= earlier:
+            logger.debug(f"Dropping lyrics of track {voice_keys[voice][0]}, a copy")
+            voice_of_lyric = [None if v == voice else v for v in voice_of_lyric]
+        earlier |= these
+
+    # Fold tiny voices into the others
+    counts = [voice_of_lyric.count(v) for v in range(len(voice_keys))]
+    big = [v for v, count in enumerate(counts) if count >= MIN_LYRICS_PER_VOICE]
+    tiny = {v for v, count in enumerate(counts) if 0 < count < MIN_LYRICS_PER_VOICE}
+    if big and tiny:
+        big_lyrics = {(t, text) for v in big for t, text in contents(v)}
+        big_times: dict[int, set[float]] = {v: {t for t, _ in contents(v)} for v in big}
+        for i, lyric in enumerate(timeline):
+            if voice_of_lyric[i] not in tiny:
+                continue
+            if (lyric.time, lyric.msg.text) in big_lyrics:
+                voice_of_lyric[i] = None
+                continue
+            candidates = [
+                (min(abs(t - lyric.time) for t in big_times[v]), v)
+                for v in big
+                if lyric.time not in big_times[v]
+            ]
+            if candidates:
+                voice_of_lyric[i] = min(candidates)[1]
+
+    # Renumber the voices that are left, in order of track then verse
+    used = sorted({v for v in voice_of_lyric if v is not None})
+    names: list[str] = []
+    for v in used:
+        track, n = voice_keys[v]
+        name = track_names[track] if track < len(track_names) else None
+        name = name or f"Track {track}"
+        names.append(name if n == 0 else f"{name} ({n + 1})")
+    res = [
+        AbsoluteTimeLyric(
+            time=lyric.time, msg=lyric.msg, track=lyric.track, voice=used.index(v)
+        )
+        for lyric, v in zip(timeline, voice_of_lyric, strict=True)
+        if v is not None
+    ]
+
+    logger.debug(f"Lyrics have {len(names)} voices: {names}")
+    return res, names
 
 
 def find_all_melodic_instruments(

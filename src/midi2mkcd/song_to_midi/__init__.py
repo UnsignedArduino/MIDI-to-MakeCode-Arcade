@@ -5,7 +5,8 @@ round trips: it is an escape hatch for when the original MIDI file is lost.
 Programs and drum notes come from a `code_extra` file's constants when present, else
 from matching each track's instrument against the params file. Pitch, timing and
 velocity come from the song itself, with pitch compensation undone using the params
-file's `melodic_pitch_comp_k`. Lyrics only survive in `code_extra` files.
+file's `melodic_pitch_comp_k`. Lyrics only survive in `code_extra` files, each
+voice of them in its own track.
 """
 
 import io
@@ -119,6 +120,7 @@ def song_to_midi(
 
     midi = MidiFile(type=1, ticks_per_beat=MIDI_TICKS_PER_BEAT)
     midi.tracks.append(_conductor(song_text))
+    midi.tracks.extend(_lyric_tracks(song_text))
     for slot in slots:
         # Every track names its port once there are several: players such as
         # SpessaSynth put tracks without one on the lowest port that is named
@@ -285,14 +287,65 @@ def _conductor(song_text: SongText) -> MidiTrack:
         (0, MetaMessage("set_tempo", tempo=bpm2tempo(120))),
         (0, MetaMessage("time_signature", numerator=4, denominator=4)),
     ]
-    for tick, lyric in zip(song_text.lyric_ticks, song_text.lyric_texts, strict=False):
-        # mido writes text as latin-1, and the converter reads lyrics back as UTF-8
-        # when they decode as it
-        text = lyric.encode("utf-8").decode("latin-1")
-        events.append((_midi_tick(tick), MetaMessage("lyrics", text=text)))
     if len(song_text.lyric_ticks) != len(song_text.lyric_texts):
         logger.warning("lyricTicks and lyricTexts have different lengths")
+    if not _has_voices(song_text):
+        events.extend(_lyric_events(song_text, None))
     return _track_from_events("Conductor", events)
+
+
+def _has_voices(song_text: SongText) -> bool:
+    """Whether the lyrics are split into voices that each get a track."""
+    if not song_text.lyric_voices:
+        return False
+    if len(song_text.lyric_voices) != len(song_text.lyric_ticks):
+        logger.warning("lyricVoices and lyricTicks have different lengths, ignoring it")
+        return False
+    return True
+
+
+def _lyric_tracks(song_text: SongText) -> list[MidiTrack]:
+    """One track per lyric voice, named after it, or none if there are no voices."""
+    if not _has_voices(song_text):
+        return []
+    names = song_text.lyric_voice_names
+    return [
+        _track_from_events(
+            _midi_text(names[voice] if voice < len(names) else f"Voice {voice + 1}"),
+            list(_lyric_events(song_text, voice)),
+        )
+        for voice in range(max(song_text.lyric_voices) + 1)
+    ]
+
+
+def _lyric_events(
+    song_text: SongText, voice: int | None
+) -> list[tuple[int, MetaMessage]]:
+    """
+    The lyrics of one voice (or all of them for None) as MIDI lyric events.
+
+    Lyrics that share a song tick are written a MIDI tick apart, as lyrics at the
+    same MIDI tick in one track read back as separate verses; it rounds back to the
+    same song tick.
+    """
+    events: list[tuple[int, MetaMessage]] = []
+    last = -1
+    voices = song_text.lyric_voices if voice is not None else []
+    for i, (tick, lyric) in enumerate(
+        zip(song_text.lyric_ticks, song_text.lyric_texts, strict=False)
+    ):
+        if voice is not None and voices[i] != voice:
+            continue
+        midi_tick = max(_midi_tick(tick), last + 1)
+        last = midi_tick
+        events.append((midi_tick, MetaMessage("lyrics", text=_midi_text(lyric))))
+    return events
+
+
+def _midi_text(text: str) -> str:
+    """mido writes text as latin-1, and the converter reads it back as UTF-8 when
+    it decodes as it."""
+    return text.encode("utf-8").decode("latin-1")
 
 
 @dataclass

@@ -118,6 +118,72 @@ def test_lyrics_survive_code_extra_only() -> None:
     assert convert(song_to_midi(ORIGINAL.to_typescript("hex"))).lyric_texts == []
 
 
+def voiced_midi() -> bytes:
+    """A lead with two verses under the same notes, and a backing part."""
+    lead: list[Message | MetaMessage] = [MetaMessage("track_name", name="Lead")]
+    backing: list[Message | MetaMessage] = [MetaMessage("track_name", name="Backing")]
+    for i in range(10):
+        lead += [
+            MetaMessage("lyrics", text=f"v1-{i}", time=0 if i == 0 else 380),
+            MetaMessage("lyrics", text=f"v2-{i}"),
+            Message("note_on", channel=0, note=60, velocity=80),
+            Message("note_off", channel=0, note=60, time=100),
+        ]
+        backing += [
+            MetaMessage("lyrics", text="ahh", time=240 if i == 0 else 380),
+            Message("note_on", channel=1, note=64, velocity=80),
+            Message("note_off", channel=1, note=64, time=100),
+        ]
+    return midi_bytes([lead, backing])
+
+
+def lyrics_by_voice(result: ConversionResult) -> dict[str, list[tuple[int, str]]]:
+    by_voice: dict[str, list[tuple[int, str]]] = {}
+    for tick, text, voice in zip(
+        result.lyric_ticks, result.lyric_texts, result.lyric_voices, strict=True
+    ):
+        by_voice.setdefault(result.lyric_voice_names[voice], []).append((tick, text))
+    return by_voice
+
+
+def test_lyric_voices_survive_code_extra() -> None:
+    original = convert(voiced_midi())
+    assert original.lyric_voice_names == ["Lead", "Lead (2)", "Backing"]
+    by_voice = lyrics_by_voice(original)
+    assert [text for _, text in by_voice["Lead (2)"]] == [f"v2-{i}" for i in range(10)]
+    again = convert(song_to_midi(original.to_typescript("code_extra")))
+    assert again.lyric_voice_names == original.lyric_voice_names
+    assert lyrics_by_voice(again) == by_voice
+
+
+def test_one_voice_has_no_voice_arrays() -> None:
+    assert ORIGINAL.lyric_voices == []
+    assert ORIGINAL.lyric_voice_names == []
+    text = ORIGINAL.to_typescript("code_extra")
+    assert "const lyricVoices: number[] = [];" in text
+    assert "const lyricVoiceNames: string[] = [];" in text
+    # Lyrics stay in the conductor track
+    mid = MidiFile(file=io.BytesIO(song_to_midi(text)))
+    has_lyrics = [any(m.type == "lyrics" for m in t) for t in mid.tracks]
+    assert has_lyrics[0]
+    assert sum(has_lyrics) == 1
+
+
+def test_lyrics_sharing_a_song_tick_stay_one_voice() -> None:
+    # Two syllables 1 MIDI tick apart round to the same song tick
+    track: list[Message | MetaMessage] = [
+        MetaMessage("lyrics", text="Hel"),
+        MetaMessage("lyrics", text="lo ", time=1),
+        Message("note_on", channel=0, note=60, velocity=80),
+        Message("note_off", channel=0, note=60, time=480),
+    ]
+    original = convert(midi_bytes([track]))
+    assert original.lyric_ticks == [0, 0]
+    again = convert(song_to_midi(original.to_typescript("code_extra")))
+    assert (again.lyric_ticks, again.lyric_texts) == ([0, 0], ["Hel", "lo "])
+    assert again.lyric_voices == []
+
+
 def test_note_starts_are_on_the_song_tick_grid() -> None:
     mid = MidiFile(file=io.BytesIO(song_to_midi(ORIGINAL.to_typescript("hex"))))
     assert mid.ticks_per_beat == 480

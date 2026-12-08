@@ -34,6 +34,7 @@ from midi2mkcd.midi_to_song.timeline.parser import (
     timeline_find_instrument_data,
     timeline_find_lyrics,
     timeline_group_messages,
+    timeline_track_names,
 )
 from midi2mkcd.midi_to_song.timeline.processor import (
     find_all_drum_chords_used,
@@ -41,6 +42,7 @@ from midi2mkcd.midi_to_song.timeline.processor import (
     timeline_fix_gate_lens,
     timeline_group_by_instrument,
     timeline_group_into_perfect_chords,
+    timeline_lyrics_assign_voices,
     timeline_lyrics_quantize_to_song_ticks,
     timeline_quantize_to_song_ticks,
     timeline_split_tracks_for_note_byte_lengths,
@@ -71,6 +73,10 @@ class ConvertMIDIToSongResult:
     lyric_ticks: list[int]
     # a list of strs, which is the lyrics themselves
     lyric_texts: list[str]
+    # the voice (index into `lyric_voice_names`) of each lyric; both are empty when
+    # there is at most one voice
+    lyric_voices: list[int]
+    lyric_voice_names: list[str]
 
 
 def check_instruments_are_mapped(
@@ -214,6 +220,9 @@ def convert_midi_to_song(
     global_timeline_lyrics_0: list[AbsoluteTimeLyric] = timeline_find_lyrics(
         global_timeline
     )
+    global_timeline_lyrics_0, lyric_voice_names = timeline_lyrics_assign_voices(
+        global_timeline_lyrics_0, timeline_track_names(midi_song)
+    )
     global_timeline_lyrics_1: list[AbsoluteCompleteLyricWithTick] = (
         timeline_lyrics_quantize_to_song_ticks(global_timeline_lyrics_0, song)
     )
@@ -323,9 +332,17 @@ def convert_midi_to_song(
     lyric_ticks = []
     lyric_texts = []
 
+    lyric_voices = []
+
     for lyric in global_timeline_lyrics_1:
         lyric_ticks.append(lyric.tick)
         lyric_texts.append(lyric.lyric)
+        lyric_voices.append(lyric.voice)
+
+    # A single voice is left out, so such songs come out as they always have
+    if len(lyric_voice_names) <= 1:
+        lyric_voices = []
+        lyric_voice_names = []
 
     time_for_tick = (60 / song.beats_per_minute) / song.ticks_per_beat
     logger.debug(
@@ -345,4 +362,6 @@ def convert_midi_to_song(
         track_idx_to_midi_instrument=track_idx_to_midi_instrument,
         lyric_ticks=lyric_ticks,
         lyric_texts=lyric_texts,
+        lyric_voices=lyric_voices,
+        lyric_voice_names=lyric_voice_names,
     )
