@@ -144,12 +144,22 @@ Features:
 * Per note velocity (stored per chord in the song)
 * Lyric meta messages
 
-MuseScore exports of scores that need more than 16 channels give an
-instrument's unused articulation channels (pizzicato, tremolo, muted guitar...)
-channels another instrument already plays on, so e.g. the voice plays as
-tremolo strings in any MIDI player. When two tracks set the same channel's
-instrument at the same moment and only one of them plays there, its setting
-wins. `tune report` lists the changes it ignored.
+##### MuseScore exports
+
+MuseScore's MIDI export has quirks that make some songs sound wrong in any MIDI
+player. The converter works around these:
+
+* **Port set after the instrument setup:** each track's first `midi_port`
+  message comes after its first program changes and control changes, which
+  would put them on port 0 while the notes play on another port. A track's
+  messages before its first `midi_port` use that first port instead.
+* **Channels shared between instruments:** in scores that need more than 16
+  channels, an instrument's unused articulation channels (pizzicato, tremolo,
+  muted guitar...) can land on channels another instrument already plays on in
+  the same port. All their program changes come at the start, so e.g. the voice
+  plays as tremolo strings. When tracks set the same channel's instrument at the
+  same moment and only some of them play there, the playing tracks' settings
+  win. `tune report` lists the changes it ignored.
 
 ### Recovering a MIDI file
 
@@ -303,7 +313,7 @@ drum     36      Bass Drum 1           4      36-36  100-100   yes
 
 If instruments sound swapped, the lines after the table list any program
 changes that were ignored because another track sets the same channel at the
-same time (see [MIDI standards/features supported](#midi-standardsfeatures-supported)).
+same time (see [MuseScore exports](#musescore-exports)).
 
 You can use something like
 [SpessaSynth](https://spessasus.github.io/SpessaSynth/) as it is a simple web
