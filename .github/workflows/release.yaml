@@ -1,0 +1,129 @@
+name: Release
+
+# Bump __version__ in src/midi2mkcd/__init__.py, merge, then push a matching tag
+# (v0.3.0 for "0.3.0"). The package is pure Python, so one py3-none-any wheel and an
+# sdist cover every platform, uvx and Pyodide.
+#
+# A tag publishes to TestPyPI, then PyPI, then makes the GitHub release. Running the
+# workflow by hand (Actions > Release > Run workflow) only builds and publishes to
+# TestPyPI, to try a release without a tag. PyPI and TestPyPI never accept the same
+# version twice, so TestPyPI skips a version it already has.
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+# Never cancel a release halfway through publishing
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Check tag matches __version__
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(uv run --no-project python -c "import ast, sys; t = ast.parse(open('src/midi2mkcd/__init__.py').read()); print(next(n.value.value for n in t.body if isinstance(n, ast.Assign) and n.targets[0].id == '__version__'))")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match __version__ $version"
+            exit 1
+          fi
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      # Install the built wheel alone, outside the project, so a file missing from
+      # it (like the bundled params YAML) fails here instead of after publishing
+      - name: Smoke test the wheel
+        run: |
+          uv run --isolated --no-project --with dist/*.whl midi2mkcd --help
+          uv run --isolated --no-project --with dist/*.whl midi2mkcd params check
+          uv run --isolated --no-project --with dist/*.whl midi2mkcd convert tests/fixtures/fixture.mid > /dev/null
+
+      - name: Upload dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  testpypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/midi2mkcd/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download dist
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
+
+  pypi:
+    needs: testpypi
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    # Trusted Publishing: PyPI trusts this repo, workflow and environment, so no
+    # API token is stored. Add a required reviewer to the environment to approve
+    # each release by hand.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/midi2mkcd/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download dist
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      # Also uploads attestations that the files were built by this workflow
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download dist
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY"
+          --title "$GITHUB_REF_NAME"
+          --generate-notes
+          --verify-tag

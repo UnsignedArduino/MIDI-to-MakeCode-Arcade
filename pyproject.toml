@@ -8,11 +8,33 @@ dynamic = ["version"]
 description = "Convert a MIDI file to a MakeCode Arcade song!"
 readme = "README.md"
 requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "UnsignedArduino" }]
+keywords = ["midi", "makecode", "makecode-arcade", "music", "converter", "soundfont"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio :: Conversion",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+    "Typing :: Typed",
+]
 dependencies = [
     "mido>=1.3.3",
     "pyyaml>=6.0.3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/UnsignedArduino/MIDI-to-MakeCode-Arcade"
+Source = "https://github.com/UnsignedArduino/MIDI-to-MakeCode-Arcade"
+Issues = "https://github.com/UnsignedArduino/MIDI-to-MakeCode-Arcade/issues"
+Changelog = "https://github.com/UnsignedArduino/MIDI-to-MakeCode-Arcade/releases"
 
 [project.scripts]
 midi2mkcd = "midi2mkcd.cli:main"
@@ -38,6 +60,18 @@ path = "src/midi2mkcd/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/midi2mkcd"]
+
+# The sdist keeps tests and examples so it can be built and tested on its own;
+# repo tooling and planning docs stay out
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/.github",
+    "/.gitattributes",
+    "/.pre-commit-config.yaml",
+    "/AGENTS.md",
+    "/CLAUDE.md",
+    "/PARAM_FIT_PLAN.md",
+]
 
 [dependency-groups]
 dev = [
