@@ -7,23 +7,56 @@ Yamaha XG SysEx commands.
 
 ## Install
 
-1. Download and install Python (>=3.14) and the `uv` package manager.
+`midi2mkcd` is on [PyPI](https://pypi.org/project/midi2mkcd/) and needs
+Python 3.14 or newer.
+
+The quickest way is [`uv`](https://docs.astral.sh/uv/)'s `uvx`, which runs it
+without installing anything permanently (and fetches Python 3.14 if needed):
+
+```commandline
+uvx midi2mkcd convert song.mid
+```
+
+To keep it installed as a `midi2mkcd` command, use `uv tool install midi2mkcd`
+or `pipx install midi2mkcd`. Or install it with pip, into a virtual environment
+or as a library for your own code:
+
+```commandline
+pip install midi2mkcd
+```
+
+Some features need optional extras:
+
+* `optional`: `--copy` (copy the output to the clipboard, which needs
+  `pyperclip`).
+* `audio`: `render`, `tune ... --audio`, `params soundfont` and
+  `params balance` (which need `numpy`, and `tqdm` for the progress bar; with
+  `tqdm` installed, `convert` and `recover-midi` show one too).
+* `compress`: also write FLAC, Ogg, Opus and MP3 audio and SF3 SoundFonts
+  (which need `soundfile`).
+
+Add them in brackets, quoted so the shell leaves the brackets alone:
+
+```commandline
+uvx --from "midi2mkcd[audio,compress]" midi2mkcd render song.mid -o song.flac
+uv tool install "midi2mkcd[audio,compress]"
+pip install "midi2mkcd[audio,compress]"
+```
+
+### From source
+
+1. Install Python (>=3.14) and the `uv` package manager.
 2. Clone this repo.
-3. Run `uv sync` to create a virtual environment and install all dependencies. 
-   1. `uv sync --extra optional` if you also want `--copy` (copy the output to 
-      the clipboard, which needs `pyperclip`)
-   2. `uv sync --extra audio` for `render`, `tune ... --audio`, 
-      `params soundfont` and `params balance` (which need `numpy`, and `tqdm` for the progress bar;
-      with `tqdm` installed, `convert` and `recover-midi` show one too)
-   3. `uv sync --extra compress` to also write FLAC, Ogg, Opus and MP3 audio 
-      and SF3 SoundFonts (which need `soundfile`). 
-   4. The dev environment includes all of the above.
+3. Run `uv sync` to create a virtual environment with all dependencies. Its
+   dev tools include what the `audio` and `compress` extras need; add
+   `--extra optional` for `--copy`.
+4. Run commands with `uv run midi2mkcd ...` at the root of the repository.
 
 ## Usage
 
-Run `uv run midi2mkcd` at the root of the repository in the terminal (it is a
-CLI app). `uv run python -m midi2mkcd` works too. Every command is a
-subcommand:
+`midi2mkcd` is a CLI app (`python -m midi2mkcd` works too). The examples below
+call it `midi2mkcd`; with `uvx` write `uvx midi2mkcd`, and from a clone
+`uv run midi2mkcd`. Every command is a subcommand:
 
 * `convert`: convert a MIDI file to Arcade code.
 * `recover-midi`: turn converted Arcade code back into a MIDI file (lossy; see
@@ -42,8 +75,8 @@ subcommand:
   Arcade-like instruments in a MIDI editor (see
   [Hearing the instruments in a MIDI editor](#hearing-the-instruments-in-a-midi-editor)).
 
-Run `uv run midi2mkcd COMMAND -h` for a command's options. Options go after
-the subcommand (`uv run midi2mkcd convert song.mid -v`).
+Run `midi2mkcd COMMAND -h` for a command's options. Options go after
+the subcommand (`midi2mkcd convert song.mid -v`).
 
 ~~As of the time of this writing, this code outputs velocity information properly
 but the MakeCode Arcade song playback will ignore it - per chord velocity is
@@ -55,7 +88,7 @@ MakeCode Arcade!
 To convert the MIDI file `Never Gonna Give You Up.mid`:
 
 ```commandline
-uv run midi2mkcd convert "Never Gonna Give You Up.mid"
+midi2mkcd convert "Never Gonna Give You Up.mid"
 ```
 
 This will print out the song buffer (a `` hex`...` `` literal) which you can
@@ -67,7 +100,7 @@ what each of the general MIDI 1's 128 melodic instruments and standard drum kit
 sound like. To use your own instrument parameter file, pass it with `-p`:
 
 ```commandline
-uv run midi2mkcd convert "Never Gonna Give You Up.mid" -p "my_params.yaml"
+midi2mkcd convert "Never Gonna Give You Up.mid" -p "my_params.yaml"
 ```
 
 If the output is too big to easily copy from the terminal, use `-o` to write to
@@ -75,7 +108,7 @@ a file (this will **overwrite it**), or `--copy` to also copy it to the
 clipboard:
 
 ```commandline
-uv run midi2mkcd convert "Never Gonna Give You Up.mid" -o "Never Gonna Give You Up.ts"
+midi2mkcd convert "Never Gonna Give You Up.mid" -o "Never Gonna Give You Up.ts"
 ```
 
 On Windows, prefer `-o` over redirecting with `>`: Windows PowerShell 5.1's
@@ -93,7 +126,7 @@ https://github.com/UnsignedArduino/Song-Visualizer and replace the code at the
 top with the output of this command:
 
 ```commandline
-uv run midi2mkcd convert "Never Gonna Give You Up.mid" -f code_extra
+midi2mkcd convert "Never Gonna Give You Up.mid" -f code_extra
 ```
 
 `-f code_extra` writes out extra variables that the visualizer above can use
@@ -175,7 +208,7 @@ If you only have the converted code, `recover-midi` turns it back into a MIDI
 file (`-o` is required):
 
 ```commandline
-uv run midi2mkcd recover-midi "Never Gonna Give You Up.ts" -o "recovered.mid"
+midi2mkcd recover-midi "Never Gonna Give You Up.ts" -o "recovered.mid"
 ```
 
 The input is a text file holding exactly one `` hex`...` `` song, i.e. the
@@ -193,12 +226,11 @@ port.
 
 `render` synthesizes a song the way the MakeCode Arcade browser simulator
 plays it (Chrome's Web Audio) and writes a mono audio file (`-o` is
-required). It needs numpy (`uv sync --extra audio`, or
-`pip install "midi2mkcd[audio]"`).
+required). It needs numpy (the `audio` extra, see [Install](#install)).
 
 ```commandline
-uv run midi2mkcd render "Never Gonna Give You Up.mid" -o "never.wav"
-uv run midi2mkcd render "Never Gonna Give You Up.ts" -o "never.ogg"
+midi2mkcd render "Never Gonna Give You Up.mid" -o "never.wav"
+midi2mkcd render "Never Gonna Give You Up.ts" -o "never.ogg"
 ```
 
 The format comes from the output's extension:
@@ -211,8 +243,8 @@ The format comes from the output's extension:
 | `.opus` | Ogg Opus, lossy | Only at `--rate` 8000, 12000, 16000, 24000 or 48000. |
 | `.mp3` | MP3, lossy | Only at `--rate` 8000 to 48000 (the MPEG rates). |
 
-All but WAV need the `compress` extra (`uv sync --extra compress`, or
-`pip install "midi2mkcd[compress]"`), which installs `soundfile`.
+All but WAV need the `compress` extra (see [Install](#install)), which
+installs `soundfile`.
 `--quality Q` (0-1, default 0.5) trades size for quality in the lossy
 formats; for FLAC it only changes encoding speed against size.
 
@@ -243,8 +275,8 @@ If you would like to create your own instrument parameter file, start from a
 copy of the bundled one, which was tuned by me, or from a blank template:
 
 ```commandline
-uv run midi2mkcd params show -o "my_params.yaml"
-uv run midi2mkcd params show --blank -o "my_params.yaml"
+midi2mkcd params show -o "my_params.yaml"
+midi2mkcd params show --blank -o "my_params.yaml"
 ```
 
 The bundled file is
@@ -264,7 +296,7 @@ instruments or drum notes with no entry). It exits with status 1 if it found
 any:
 
 ```commandline
-uv run midi2mkcd params check -p "my_params.yaml"
+midi2mkcd params check -p "my_params.yaml"
 ```
 
 ### Balancing instrument loudness
@@ -282,8 +314,8 @@ family, waveform or drum role. It writes a copy with only those numbers changed
 before/after table. Needs the `audio` extra.
 
 ```commandline
-uv run midi2mkcd params balance -p "my_params.yaml" -o "balanced.yaml" -j
-uv run midi2mkcd params balance -p "my_params.yaml" -o "balanced.yaml" --offsets "offsets.yaml"
+midi2mkcd params balance -p "my_params.yaml" -o "balanced.yaml" -j
+midi2mkcd params balance -p "my_params.yaml" -o "balanced.yaml" --offsets "offsets.yaml"
 ```
 
 By default the reference level is the highest that keeps every amplitude at most
@@ -310,7 +342,7 @@ uses (with their General MIDI names), their note and velocity ranges, and
 whether your file has an entry for each:
 
 ```commandline
-uv run midi2mkcd tune report "basic_test.mid" -p "my_params.yaml"
+midi2mkcd tune report "basic_test.mid" -p "my_params.yaml"
 ```
 
 ```
@@ -346,7 +378,7 @@ program N (0-127) and outputs code ready to play (`-f code` is the default
 here). `--copy` also copies it to the clipboard.
 
 ```commandline
-uv run midi2mkcd tune replace "basic_test.mid" --melodics 48 -p "my_params.yaml" --allow-incomplete --copy
+midi2mkcd tune replace "basic_test.mid" --melodics 48 -p "my_params.yaml" --allow-incomplete --copy
 ```
 
 `tune sample --melodics` outputs one program that plays the song several
@@ -355,7 +387,7 @@ together. Use commas to separate what you want (e.g. `1,2,4-6` -> [1, 2, 4, 5,
 6]).
 
 ```commandline
-uv run midi2mkcd tune sample "basic_test.mid" --melodics 3-6 -p "my_params.yaml" --allow-incomplete --copy
+midi2mkcd tune sample "basic_test.mid" --melodics 3-6 -p "my_params.yaml" --allow-incomplete --copy
 ```
 
 To listen without pasting into Arcade, give either command `--audio OUT`
@@ -367,7 +399,7 @@ the songs one after another, 1 s apart, and logs when each instrument starts
 (e.g. `0:04 program 4 (Electric Piano 1)`).
 
 ```commandline
-uv run midi2mkcd tune sample "basic_test.mid" --melodics 3-6 -p "my_params.yaml" --allow-incomplete --audio "sample.wav"
+midi2mkcd tune sample "basic_test.mid" --melodics 3-6 -p "my_params.yaml" --allow-incomplete --audio "sample.wav"
 ```
 
 #### Defining drum notes
@@ -380,8 +412,8 @@ plays the song once per drum note in a range. (`tune replace` accepts
 `--melodics` and `--drums` together.)
 
 ```commandline
-uv run midi2mkcd tune replace "basic_test_3.mid" --drums 38 -p "my_params.yaml" --allow-incomplete --copy
-uv run midi2mkcd tune sample "basic_test_3.mid" --drums 35-40 -p "my_params.yaml" --allow-incomplete --copy
+midi2mkcd tune replace "basic_test_3.mid" --drums 38 -p "my_params.yaml" --allow-incomplete --copy
+midi2mkcd tune sample "basic_test_3.mid" --drums 35-40 -p "my_params.yaml" --allow-incomplete --copy
 ```
 
 ### Hearing the instruments in a MIDI editor
@@ -395,9 +427,9 @@ change), and loudness follows velocity linearly, as in the simulator. Needs the
 `audio` extra.
 
 ```commandline
-uv run midi2mkcd params soundfont -p "my_params.yaml" -o "arcade.sf2"
-uv run midi2mkcd params soundfont -o "arcade_small.sf2" --step 3
-uv run midi2mkcd params soundfont -o "arcade_small.sf3" --step 3
+midi2mkcd params soundfont -p "my_params.yaml" -o "arcade.sf2"
+midi2mkcd params soundfont -o "arcade_small.sf2" --step 3
+midi2mkcd params soundfont -o "arcade_small.sf3" --step 3
 ```
 
 Rendering every note of the bundled params gives a ~350 MB file at the default
