@@ -480,27 +480,40 @@ Pass `progress=callback` to get `callback(done, total)` after each conversion
 step (it starts with `(0, total)`), e.g. to show a progress bar in a web front
 end where conversion is slower.
 
+#### Errors
+
 Errors from bad input are subclasses of `midi2mkcd.Midi2MkcdError`:
-`InvalidMidiError` (the MIDI could not be parsed), `InstrumentParamsError` (bad
-YAML, invalid entries, or an instrument the song uses has no entry) and
-`SongConstraintError` (the song can't fit Arcade's song format),
-`InvalidSongError` (Arcade song text that can't be read back) and
-`MissingDependencyError` (an optional dependency such as numpy isn't
-installed). The library only logs through the standard `logging` module (the
-`midi2mkcd` logger) and never prints. The tuning tools are in
-`midi2mkcd.tuning`, `midi2mkcd.song_to_midi.song_to_midi(text, params=None)`
-returns recovered MIDI file bytes (and takes `progress=callback` too), and `midi2mkcd.audio` renders audio:
-`render_song(result.song)` gives float32 samples (numpy; pass
-`progress=callback` to get `callback(done, total)` per sound, and `jobs=N`
-for N worker processes or `jobs=None` for one per CPU; the default 1 starts
-none) and
-`to_wav_bytes(samples)` a WAV file, or `to_audio_bytes(samples, rate, fmt,
-quality=None)` any of `"wav"`, `"flac"`, `"ogg"`, `"opus"`, `"mp3"`
-(`audio_format_for(path)` picks one from an extension). To render several songs one after
-another, `songs_events(songs)` lays them out 1 s apart for `synthesize`
-(`tuning.melodic_samples` / `drum_samples` give `tune sample`'s songs).
-`midi2mkcd.soundfont.build_soundfont(params, SoundFontOptions(...))` returns SF2
-file bytes (SF3 with `SoundFontOptions(sf3=True)`), and takes `jobs` too.
+
+| Exception                | Raised when                                                                      |
+|--------------------------|----------------------------------------------------------------------------------|
+| `InvalidMidiError`       | The MIDI could not be parsed.                                                    |
+| `InstrumentParamsError`  | Bad YAML, invalid entries, or an instrument the song uses has no entry.          |
+| `SongConstraintError`    | The song can't fit Arcade's song format.                                         |
+| `InvalidSongError`       | Arcade song text can't be read back.                                             |
+| `MissingDependencyError` | An optional dependency (such as numpy) isn't installed.                          |
+
+The library only logs through the standard `logging` module (the `midi2mkcd`
+logger) and never prints.
+
+#### Other modules
+
+- **Tuning:** the tuning tools are in `midi2mkcd.tuning`.
+- **Recovering MIDI:** `midi2mkcd.song_to_midi.song_to_midi(text, params=None)`
+  returns recovered MIDI file bytes. It takes `progress=callback` too.
+- **Audio** (`midi2mkcd.audio`, needs numpy):
+  - `render_song(result.song)` gives float32 samples. Pass `progress=callback`
+    to get `callback(done, total)` per sound, and `jobs=N` for N worker
+    processes (`jobs=None` for one per CPU; the default `1` starts none).
+  - `to_wav_bytes(samples)` gives a WAV file.
+  - `to_audio_bytes(samples, rate, fmt, quality=None)` gives any of `"wav"`,
+    `"flac"`, `"ogg"`, `"opus"` or `"mp3"`; `audio_format_for(path)` picks the
+    format from a file extension.
+  - To render several songs one after another, `songs_events(songs)` lays them
+    out 1 s apart for `synthesize`. `tuning.melodic_samples` /
+    `tuning.drum_samples` give the songs `tune sample` plays.
+- **SoundFont:** `midi2mkcd.soundfont.build_soundfont(params, SoundFontOptions(...))`
+  returns SF2 file bytes (SF3 with `SoundFontOptions(sf3=True)`), and takes
+  `jobs` too.
 
 ### Help text
 
