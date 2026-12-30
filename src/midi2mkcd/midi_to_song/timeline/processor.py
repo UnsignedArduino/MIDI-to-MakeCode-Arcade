@@ -540,6 +540,47 @@ def timeline_group_into_perfect_chords(
     return new_tracks
 
 
+def timeline_split_tracks_for_unique_start_ticks(
+    timeline: list[list[AbsoluteCompleteChordWithTick]],
+) -> list[list[AbsoluteCompleteChordWithTick]]:
+    """
+    Go through the tracks in the timeline and split up any tracks that have several
+    chords starting on the same tick. The simulator plays all of them, but the hardware
+    sequencer (`libs/mixer/sequencer.ts` in pxt-common-packages) only plays one event
+    per track per tick, and then waits for the next event's start tick, which has
+    already passed. The track stays silent until the song loops. See
+    https://github.com/microsoft/pxt-arcade/issues/7855
+
+    Chords that overlap but start on different ticks can stay in the same track.
+
+    :param timeline: A list of lists of `AbsoluteCompleteChordWithTick` objects, with
+     each track sorted by start tick.
+    :return: A list of lists of `AbsoluteCompleteChordWithTick` objects.
+    """
+    logger.debug("Checking necessity to split track for unique start ticks")
+
+    new_tracks: list[list[AbsoluteCompleteChordWithTick]] = []
+
+    for old_track in timeline:
+        sub_tracks: list[list[AbsoluteCompleteChordWithTick]] = []
+        for chord in old_track:
+            # use the first sub track without a chord on this tick
+            for sub_track in sub_tracks:
+                if sub_track[-1].start_tick < chord.start_tick:
+                    sub_track.append(chord)
+                    break
+            else:
+                sub_tracks.append([chord])
+        new_tracks.extend(sub_tracks)
+
+    logger.debug(
+        f"Created {len(new_tracks) - len(timeline)} extra tracks for chords sharing a "
+        f"start tick (from {len(timeline)} to {len(new_tracks)} tracks)"
+    )
+
+    return new_tracks
+
+
 def timeline_split_tracks_for_note_byte_lengths(
     timeline: list[list[AbsoluteCompleteChordWithTick]],
 ) -> list[list[AbsoluteCompleteChordWithTick]]:

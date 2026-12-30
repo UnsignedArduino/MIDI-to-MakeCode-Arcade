@@ -4,6 +4,8 @@ Converts the fixture through the library API and compares it to the golden files
 The goldens were captured from the CLI before the library refactor (`code.ts` and
 `code_extra.ts` were `play.ts` and `visualizer.ts`; contents unchanged). `replace.ts` was
 regenerated once to drop a trailing space from its "melodics replaced" comment.
+All were regenerated when tracks were split so that no two events in a track start on
+the same tick.
 """
 
 from collections.abc import Callable

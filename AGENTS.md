@@ -46,7 +46,7 @@ The bundled default params are `src/midi2mkcd/resources/instrument_params.yaml` 
 
 The song is fixed at 120 BPM, 4/4, 24 ticks/beat (1 tick = 1/48 s); MIDI tempo is converted to absolute time, not carried over.
 
-Format limits behind most of the complexity: notes are 6 bits relative to the track octave (64-note range), lengths are 16-bit, and no overlap within a track except as chords. Exceeding these splits tracks rather than dropping notes.
+Format limits behind most of the complexity: notes are 6 bits relative to the track octave (64-note range), lengths are 16-bit, and no two events in a track may start on the same tick (the hardware sequencer, unlike the simulator, would silence the track until the song loops). Exceeding these splits tracks rather than dropping notes.
 
 **`arcade/`** ports pxt's `music.ts`/`pxtmusic.d.ts` and the simulator's `song.ts`/`sequencer.ts` (`sim_*.py`, reproducing JS number semantics), pinned to the commit in their headers. Keep it faithful to upstream pxt. The byte layout is documented at the top of `music_types.py`.
 
