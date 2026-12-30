@@ -47,6 +47,7 @@ from midi2mkcd.midi_to_song.timeline.processor import (
     timeline_quantize_to_song_ticks,
     timeline_split_tracks_for_note_byte_lengths,
     timeline_split_tracks_for_ranges,
+    timeline_split_tracks_for_unique_start_ticks,
 )
 from midi2mkcd.midi_to_song.timeline.validation import (
     timeline_checks,
@@ -57,7 +58,7 @@ from midi2mkcd.utils.progress import Steps
 logger = logging.getLogger(__name__)
 
 # How many steps `convert_midi_to_song` advances its `steps` by: one per stage
-CONVERT_STEPS = 14
+CONVERT_STEPS = 15
 
 
 @dataclass
@@ -208,12 +209,16 @@ def convert_midi_to_song(
     )
     steps.advance()
     global_timeline_8: list[list[AbsoluteCompleteChordWithTick]] = (
-        timeline_split_tracks_for_note_byte_lengths(global_timeline_7)
+        timeline_split_tracks_for_unique_start_ticks(global_timeline_7)
+    )
+    steps.advance()
+    global_timeline_9: list[list[AbsoluteCompleteChordWithTick]] = (
+        timeline_split_tracks_for_note_byte_lengths(global_timeline_8)
     )
     steps.advance()
 
     # Raises exceptions on check failures
-    timeline_checks(song, global_timeline_8, mapping)
+    timeline_checks(song, global_timeline_9, mapping)
     steps.advance()
 
     # Now let's do lyrics
@@ -244,11 +249,11 @@ def convert_midi_to_song(
     # the flat midiDrumNoteMap in code_extra output is right for every drum track.
     # Each drum track carries the song-wide drum list up to the highest index it uses.
     drum_idx_to_midi_drum = find_all_drum_chords_used(
-        [chord for track in global_timeline_8 for chord in track]
+        [chord for track in global_timeline_9 for chord in track]
     )
     midi_drum_to_drum_idx = {note: i for i, note in enumerate(drum_idx_to_midi_drum)}
     track_idx_to_midi_instrument = []
-    for old_track in global_timeline_8:
+    for old_track in global_timeline_9:
         this_track_is_drum = old_track[0].is_drum
         highest_tick = max([highest_tick] + [c.end_tick for c in old_track])
 

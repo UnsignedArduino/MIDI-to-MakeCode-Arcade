@@ -41,6 +41,12 @@ def timeline_checks(
         track_is_drum = track[0].is_drum
         # Sort by start tick as required, just in case
         track.sort(key=lambda c: c.start_tick)
+        # Chords must start on different ticks, otherwise the track goes silent on
+        # hardware (see timeline_split_tracks_for_unique_start_ticks)
+        if len({chord.start_tick for chord in track}) != len(track):
+            raise RuntimeError(
+                "Found chords with the same start tick in a track! (please report)"
+            )
         # The start and end ticks must be less than 65536
         highest_tick = max(
             [chord.start_tick for chord in track] + [chord.end_tick for chord in track]
