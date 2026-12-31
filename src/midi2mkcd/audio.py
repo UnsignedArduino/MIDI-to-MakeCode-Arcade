@@ -115,8 +115,9 @@ def song_events(
     order it starts them, as (start ms, instructions).
 
     Start times use the simulator's real tick spacing (the metronome's
-    truncated `setInterval` delay: 20 ms for converted songs, so they play 4%
-    fast), counted from the first tick. Gates use the exact tick length.
+    truncated `setInterval` delay), counted from the first tick. Gates use the
+    exact tick length. Both are 20 ms per tick for converted songs, but songs
+    from older versions (120 BPM, 20.833 ms per tick) play 4% fast.
 
     `use_velocity=False` plays every note event at velocity 128, as Arcade
     versions that ignore the velocity section do. `global_volume` is

@@ -115,9 +115,9 @@ note by note; copy its patterns:
   so factor the rule into a pure function (e.g. `fixed_gate_seconds(duration,
   attack_ms, release_ms)`) used by both the converter and the fit, with a
   unit test; don't change the converter's behaviour (golden tests must pass).
-- **Timing:** songs are 120 BPM, 24 ticks/beat; 1 tick = 1/48 s. Durations
+- **Timing:** songs are 125 BPM, 24 ticks/beat; 1 tick = 20 ms. Durations
   are quantised to ticks; the simulator's gate is `tick_to_ms(ticks)`
-  (20.833 ms per tick, unrounded) **(verified)**. So choose test-phrase
+  (20 ms per tick) **(verified)**. So choose test-phrase
   durations that are whole ticks; then the MIDI duration FluidSynth plays and
   the Arcade gate are the same.
 - **Out-of-range:** only fit with notes in MIDI 23–119.
@@ -245,7 +245,7 @@ drum_instruments:
 class PhraseNote:
     midi_note: int
     velocity: int
-    ticks: int            # duration in song ticks (1/48 s)
+    ticks: int            # duration in song ticks (20 ms)
 
 def melodic_phrase(low: int = 36, high: int = 84) -> list[PhraseNote]
 def drum_phrase(note: int) -> list[PhraseNote]

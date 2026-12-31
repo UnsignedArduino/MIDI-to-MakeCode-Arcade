@@ -20,6 +20,7 @@ from midi2mkcd import (
     load_instrument_params,
 )
 from midi2mkcd.arcade.music import decode_song_from_hex
+from midi2mkcd.arcade.sim_sequencer import metronome_interval_ms, tick_to_ms
 
 MIDI = FIXTURE_MIDI.read_bytes()
 EXPECTED_HEX = (GOLDEN / "hex.ts").read_text(encoding="utf-8")
@@ -124,7 +125,7 @@ def long_drum_midi() -> tuple[bytes, Counter[int]]:
     limit, with different drums before and after the split. Returns the MIDI bytes
     and how many times each drum note is hit.
     """
-    mid = MidiFile(type=0, ticks_per_beat=480)  # 120 BPM: one song tick = 20 ticks
+    mid = MidiFile(type=0, ticks_per_beat=480)  # 120 BPM: one song tick = 19.2 ticks
     track = MidiTrack()
     mid.tracks.append(track)
     hits: Counter[int] = Counter()
@@ -133,7 +134,7 @@ def long_drum_midi() -> tuple[bytes, Counter[int]]:
         pair = (38, 42) if i < 11000 else (36, 49)
         drum = pair[i % 2]
         hits[drum] += 1
-        gap = 0 if i == 0 else 20  # one song tick of silence between hits
+        gap = 0 if i == 0 else 20  # about one song tick of silence
         track.append(Message("note_on", channel=9, note=drum, velocity=100, time=gap))
         track.append(Message("note_off", channel=9, note=drum, velocity=0, time=20))
     buf = io.BytesIO()
@@ -164,7 +165,7 @@ def every_note_midi(notes: range) -> bytes:
     track = MidiTrack()
     mid.tracks.append(track)
     for i, note in enumerate(notes):
-        gap = 0 if i == 0 else 40  # two song ticks of silence between notes
+        gap = 0 if i == 0 else 40  # about two song ticks of silence
         track.append(Message("note_on", channel=0, note=note, velocity=100, time=gap))
         track.append(Message("note_off", channel=0, note=note, velocity=0, time=40))
     buf = io.BytesIO()
@@ -192,6 +193,13 @@ def test_range_splitting_keeps_every_note_once(notes: range, tracks: int) -> Non
     played = Counter(n.note + 23 for t in song.tracks for e in t.notes for n in e.notes)
     assert played == Counter(notes)
     assert len(song.tracks) == tracks
+
+
+def test_a_song_tick_is_a_whole_number_of_ms() -> None:
+    # Arcade rounds the tick length down to whole ms, so any other length plays fast
+    song = convert(MIDI).song
+    assert tick_to_ms(song.beats_per_minute, song.ticks_per_beat, 1) == 20
+    assert metronome_interval_ms(song) == 20
 
 
 def test_version_matches_installed_metadata() -> None:
