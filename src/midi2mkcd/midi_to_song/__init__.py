@@ -144,8 +144,10 @@ def convert_midi_to_song(
     song = Song(
         measures=1,
         beats_per_measure=4,
-        beats_per_minute=120,  # beat every 1/2 seconds
-        ticks_per_beat=24,  # each tick is 1/48 seconds long
+        # One tick is exactly 20 ms. Arcade's sequencers wait a whole number of ms
+        # per tick (rounded down), so e.g. 120 BPM (20.833 ms) would play 4% fast.
+        beats_per_minute=125,
+        ticks_per_beat=24,
         tracks=[],
     )
 

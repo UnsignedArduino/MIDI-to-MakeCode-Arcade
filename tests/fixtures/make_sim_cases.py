@@ -51,7 +51,7 @@ HERE = Path(__file__).parent
 OUTPUT = HERE / "sim_cases.json"
 FIXTURE_MIDI = HERE / "fixture.mid"
 
-TICK = tick_to_ms(120, 24, 1)  # 20.833... ms, the converter's song tick
+TICK = tick_to_ms(120, 24, 1)  # 20.833... ms, a tick that isn't whole ms
 WAVEFORMS = (1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18)
 
 

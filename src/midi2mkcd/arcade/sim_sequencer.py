@@ -9,7 +9,8 @@
 # setInterval(tick, tickToMs(bpm, tpb, 1)), and setInterval converts its delay
 # to an integer number of ms (WebIDL `long`), so at 120 BPM and 24 ticks/beat a
 # tick is 20 ms, not 20.833 ms. Gate lengths still use the unrounded tickToMs.
-# See metronome_interval_ms.
+# See metronome_interval_ms. The converter writes 125 BPM, where a tick is exactly
+# 20 ms.
 from __future__ import annotations
 
 import logging

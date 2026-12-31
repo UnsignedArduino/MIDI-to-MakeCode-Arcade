@@ -238,8 +238,8 @@ def build_parser() -> ArgumentParser:
               "INPUT is a MIDI file (converted first, with PARAMS) or a text file\n"
               "with one hex`...` song (convert's output in any format). The type\n"
               "is decided by the file's content, not its extension.\n\n"
-              "Like the simulator, ticks are 20 ms apart, so converted songs play\n"
-              "4% fast.")  # fmt: skip
+              "Like in the simulator, songs converted by older versions (at 120 BPM)\n"
+              "play 4% fast.")  # fmt: skip
     _add_input(p, "MIDI file, or text file with one hex`...` song.")
     p.add_argument("-p", "--params", type=Path, metavar="PARAMS",
                    help="Instrument parameter YAML file for MIDI input. Default: "

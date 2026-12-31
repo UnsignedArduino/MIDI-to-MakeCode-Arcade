@@ -213,7 +213,7 @@ midi2mkcd recover-midi "Never Gonna Give You Up.ts" -o "recovered.mid"
 
 The input is a text file holding exactly one `` hex`...` `` song, i.e. the
 output of `convert` in any format (not `tune sample`, which holds several).
-It is lossy: timing is quantized to the song's ticks (written at 120 BPM),
+It is lossy: timing is quantized to the song's ticks (20 ms each),
 note lengths include the converter's gate fix, and velocities are approximate.
 A `-f code_extra` file gives the exact instruments, drum notes and lyrics
 (each lyric voice in its own track).
@@ -255,11 +255,15 @@ content decides which, not its extension. `--volume` is the game's
 full scale), `--no-velocity` plays every note at full velocity (as older Arcade
 versions did), and `--rate` sets the sample rate (default 48000 Hz).
 
-Like the simulator, a converted song plays about 4% fast (its ticks are 20 ms
-apart instead of 20.83 ms). Checked against a recording of the simulator, the
-render matches to within about 0.1 dB in level, tone and timing. A progress bar 
-is shown on stderr when it's a terminal and `tqdm` is installed (it comes with 
-the `audio` extra).
+Songs are written at 125 BPM, where a tick is exactly 20 ms. Like in the
+simulator, songs converted by older versions (at 120 BPM) play about 4% fast,
+because Arcade rounds their 20.83 ms ticks down to 20 ms; convert them again to
+fix it. On real hardware, busy passages can still play slower than written.
+
+Checked against a recording of the simulator, the render matches to within
+about 0.1 dB in level, tone and timing. A progress bar is shown on
+stderr when it's a terminal and `tqdm` is installed (it comes with the `audio`
+extra).
 
 `-j N` (`--jobs`) renders in N worker processes, and `-j` alone (or `-j auto`)
 uses one per CPU, like a compiler's `-j`. On 6 cores a 3.5-minute song renders
@@ -611,8 +615,8 @@ INPUT is a MIDI file (converted first, with PARAMS) or a text file
 with one hex`...` song (convert's output in any format). The type
 is decided by the file's content, not its extension.
 
-Like the simulator, ticks are 20 ms apart, so converted songs play
-4% fast.
+Like in the simulator, songs converted by older versions (at 120 BPM)
+play 4% fast.
 
 positional arguments:
   INPUT                MIDI file, or text file with one hex`...` song.

@@ -61,7 +61,7 @@ def assert_same_song(
 
 
 def midi_bytes(tracks: list[list[Message | MetaMessage]]) -> bytes:
-    mid = MidiFile(type=1, ticks_per_beat=480)  # 120 BPM: one song tick = 20 ticks
+    mid = MidiFile(type=1, ticks_per_beat=480)  # 120 BPM: one song tick = 19.2 ticks
     for messages in tracks:
         mid.tracks.append(MidiTrack(messages))
     buf = io.BytesIO()
@@ -201,6 +201,27 @@ def test_note_starts_are_on_the_song_tick_grid() -> None:
             if msg.type == "note_on":
                 starts.append(now)
     assert sorted(starts) == expected
+
+
+def tempos(midi: bytes) -> list[int]:
+    mid = MidiFile(file=io.BytesIO(midi))
+    return [m.tempo for t in mid.tracks for m in t if m.type == "set_tempo"]
+
+
+@pytest.mark.parametrize(("bpm", "tempo"), [(125, 480000), (120, 500000)])
+def test_tempo_comes_from_the_song(bpm: int, tempo: int) -> None:
+    # Older versions converted at 120 BPM
+    song = deepcopy(ORIGINAL.song)
+    song.beats_per_minute = bpm
+    assert tempos(song_to_midi(f"hex`{encode_song_to_hex(song)}`")) == [tempo]
+
+
+@pytest.mark.parametrize("bpm", [0, 3])
+def test_tempo_too_slow_for_midi_is_rejected(bpm: int) -> None:
+    song = deepcopy(ORIGINAL.song)
+    song.beats_per_minute = bpm
+    with pytest.raises(InvalidSongError, match="too slow"):
+        song_to_midi(f"hex`{encode_song_to_hex(song)}`")
 
 
 def test_ambiguous_instrument_picks_the_lowest_program(

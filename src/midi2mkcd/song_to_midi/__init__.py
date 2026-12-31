@@ -19,6 +19,7 @@ from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
 from midi2mkcd.api import ParamsInput, _resolve_params
 from midi2mkcd.arcade.music import encode_drum_instrument, encode_instrument
 from midi2mkcd.arcade.music_types import Track
+from midi2mkcd.errors import InvalidSongError
 from midi2mkcd.midi_to_song.instruments import InstrumentParameterMapping
 from midi2mkcd.midi_to_song.timeline.processor import pitch_compensation_scale
 from midi2mkcd.utils.gm_names import melodic_instrument_name
@@ -30,6 +31,8 @@ __all__ = ["MIDI_TICKS_PER_BEAT", "RECOVER_STEPS", "song_to_midi"]
 logger = logging.getLogger(__name__)
 
 MIDI_TICKS_PER_BEAT = 480
+# MIDI stores the tempo as 24-bit microseconds per beat
+MIN_MIDI_BPM = 4
 # Arcade note index 0 is MIDI 23 (B0), the first entry of the simulator's table
 ARCADE_NOTE_TO_MIDI = 23
 DRUM_CHANNEL = 9
@@ -66,7 +69,8 @@ def song_to_midi(
      (unless the text is `code_extra`) and for `melodic_pitch_comp_k`.
     :param progress: Called as ``progress(done, total)`` with the number of stages
      done (`RECOVER_STEPS` in all), starting at ``(0, total)``.
-    :return: A type 1 MIDI file at 120 BPM.
+    :return: A type 1 MIDI file at the song's BPM (125, or 120 for songs converted by
+     older versions).
     :raises InvalidSongError: If the text doesn't hold exactly one valid song.
     :raises InstrumentParamsError: If the params are invalid.
     """
@@ -74,6 +78,11 @@ def song_to_midi(
     song_text = parse_song_text(text)
     steps.advance()
     song = decode_song_hex(song_text.hex)
+    if song.beats_per_minute < MIN_MIDI_BPM:
+        raise InvalidSongError(
+            f"The song's tempo is too slow for a MIDI file: {song.beats_per_minute} "
+            f"BPM (min of {MIN_MIDI_BPM})"
+        )
     steps.advance()
     if params is None:
         logger.info(
@@ -119,7 +128,7 @@ def song_to_midi(
         )
 
     midi = MidiFile(type=1, ticks_per_beat=MIDI_TICKS_PER_BEAT)
-    midi.tracks.append(_conductor(song_text))
+    midi.tracks.append(_conductor(song_text, song.beats_per_minute))
     midi.tracks.extend(_lyric_tracks(song_text))
     for slot in slots:
         # Every track names its port once there are several: players such as
@@ -282,9 +291,9 @@ def _midi_tick(song_tick: int) -> int:
     return song_tick * MIDI_TICKS_PER_BEAT // 24
 
 
-def _conductor(song_text: SongText) -> MidiTrack:
+def _conductor(song_text: SongText, beats_per_minute: int) -> MidiTrack:
     events: list[tuple[int, MetaMessage]] = [
-        (0, MetaMessage("set_tempo", tempo=bpm2tempo(120))),
+        (0, MetaMessage("set_tempo", tempo=bpm2tempo(beats_per_minute))),
         (0, MetaMessage("time_signature", numerator=4, denominator=4)),
     ]
     if len(song_text.lyric_ticks) != len(song_text.lyric_texts):

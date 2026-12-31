@@ -44,7 +44,7 @@ The bundled default params are `src/midi2mkcd/resources/instrument_params.yaml` 
 4. `timeline/validation.py`: hard format checks.
 5. Mapping into `arcade/music_types.py` (octave offsets, per-track drum lists).
 
-The song is fixed at 120 BPM, 4/4, 24 ticks/beat (1 tick = 1/48 s); MIDI tempo is converted to absolute time, not carried over.
+The song is fixed at 125 BPM, 4/4, 24 ticks/beat (1 tick = 20 ms, since Arcade's sequencers round ticks down to whole ms); MIDI tempo is converted to absolute time, not carried over.
 
 Format limits behind most of the complexity: notes are 6 bits relative to the track octave (64-note range), lengths are 16-bit, and no two events in a track may start on the same tick (the hardware sequencer, unlike the simulator, would silence the track until the song loops). Exceeding these splits tracks rather than dropping notes.
 
